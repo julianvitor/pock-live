@@ -134,7 +134,7 @@ public class TouchBarHelper {
 	
 	@objc public static func hideCloseButtonIfNeeded() {
 		DFRSystemModalShowsCloseBoxWhenFrontMost(false)
-		NSFunctionRow._topLevelViews().compactMap({ $0 as? NSView }).forEach({
+		PockTopLevelFunctionRowViews().forEach({
 			hideCloseButton(in: $0)
 		})
 	}

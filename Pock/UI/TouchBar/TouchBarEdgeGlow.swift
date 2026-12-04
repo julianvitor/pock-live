@@ -720,7 +720,8 @@ internal final class TouchBarEdgeGlowController {
 	}
 
 	private func resolveHostTouchBarView() -> NSView? {
-		guard let topViews = NSFunctionRow._topLevelViews() as? [NSView], !topViews.isEmpty else {
+		let topViews = PockTopLevelFunctionRowViews()
+		guard !topViews.isEmpty else {
 			return nil
 		}
 		if let itemViews = viewsProvider?(), !itemViews.isEmpty {

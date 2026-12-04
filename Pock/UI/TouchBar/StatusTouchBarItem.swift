@@ -4,8 +4,101 @@
 //
 
 import AppKit
+import ApplicationServices
 import CoreWLAN
 import IOKit.ps
+
+internal enum SystemStatusMenu {
+	case wifi
+	case battery
+
+	func open() {
+		if openControlCenterMenuExtra() {
+			return
+		}
+		openSystemSettingsFallback()
+	}
+
+	private func openControlCenterMenuExtra() -> Bool {
+		guard AXIsProcessTrusted() else {
+			return false
+		}
+		let bundleIdentifiers = ["com.apple.controlcenter", "com.apple.systemuiserver"]
+		for bundleID in bundleIdentifiers {
+			for app in NSRunningApplication.runningApplications(withBundleIdentifier: bundleID) {
+				let appElement = AXUIElementCreateApplication(app.processIdentifier)
+				var extrasRef: CFTypeRef?
+				guard AXUIElementCopyAttributeValue(appElement, kAXExtrasMenuBarAttribute as CFString, &extrasRef) == .success,
+					  let extrasBar = extrasRef else {
+					continue
+				}
+				var childrenRef: CFTypeRef?
+				guard AXUIElementCopyAttributeValue(extrasBar as! AXUIElement, kAXChildrenAttribute as CFString, &childrenRef) == .success,
+					  let children = childrenRef as? [AXUIElement] else {
+					continue
+				}
+				if let match = children.first(where: matches(_:)) {
+					if AXUIElementPerformAction(match, kAXPressAction as CFString) == .success {
+						return true
+					}
+				}
+			}
+		}
+		return false
+	}
+
+	private func matches(_ element: AXUIElement) -> Bool {
+		let identifier = attributeString(kAXIdentifierAttribute, on: element)?.lowercased() ?? ""
+		let description = attributeString(kAXDescriptionAttribute, on: element)?.lowercased() ?? ""
+		let title = attributeString(kAXTitleAttribute, on: element)?.lowercased() ?? ""
+		let combined = "\(identifier) \(description) \(title)"
+
+		switch self {
+		case .wifi:
+			return identifier.contains("wifi")
+				|| identifier.contains("airport")
+				|| combined.contains("wi-fi")
+				|| combined.contains("wifi")
+		case .battery:
+			return identifier.contains("battery")
+				|| identifier.contains("power")
+				|| combined.contains("battery")
+				|| combined.contains("bateria")
+				|| combined.contains("batterie")
+				|| combined.contains("batteria")
+				|| combined.contains("akku")
+		}
+	}
+
+	private func attributeString(_ attribute: String, on element: AXUIElement) -> String? {
+		var value: CFTypeRef?
+		guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success else {
+			return nil
+		}
+		return value as? String
+	}
+
+	private func openSystemSettingsFallback() {
+		let urls: [String]
+		switch self {
+		case .wifi:
+			urls = [
+				"x-apple.systempreferences:com.apple.wifi-settings-extension",
+				"x-apple.systempreferences:com.apple.preference.network?Wi-Fi"
+			]
+		case .battery:
+			urls = [
+				"x-apple.systempreferences:com.apple.Battery-Settings.extension",
+				"x-apple.systempreferences:com.apple.preference.battery"
+			]
+		}
+		for urlString in urls {
+			if let url = URL(string: urlString), NSWorkspace.shared.open(url) {
+				return
+			}
+		}
+	}
+}
 
 internal final class StatusTouchBarItem: NSCustomTouchBarItem {
 	static let itemIdentifier = NSTouchBarItem.Identifier("Status")
@@ -67,6 +160,7 @@ private enum StatusSettings {
 private final class StatusView: NSStackView {
 	private let wifi = NSImageView()
 	private let wifiText = NSTextField(labelWithString: "")
+	private let wifiGroup = NSStackView()
 	private let batteryIcon = NSImageView()
 	private let batteryText = NSTextField(labelWithString: "")
 	private let percentage = NSTextField(labelWithString: "")
@@ -93,11 +187,16 @@ private final class StatusView: NSStackView {
 			icon.contentTintColor = .white
 			icon.setAccessibilityElement(true)
 		}
+		wifiGroup.orientation = .horizontal
+		wifiGroup.alignment = .centerY
+		wifiGroup.spacing = 2
+		for subview in [wifi, wifiText] { wifiGroup.addArrangedSubview(subview) }
 		battery.orientation = .horizontal
 		battery.alignment = .centerY
 		battery.spacing = 4
 		for subview in [batteryIcon, batteryText, percentage] { battery.addArrangedSubview(subview) }
-		for subview in [wifi, wifiText, battery, clock] { addArrangedSubview(subview) }
+		for subview in [wifiGroup, battery, clock] { addArrangedSubview(subview) }
+		attachTapRecognizers()
 		clock.widthAnchor.constraint(lessThanOrEqualToConstant: 200).isActive = true
 		NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged(_:)), name: StatusSettings.didChange, object: nil)
 		NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged(_:)), name: .NSSystemTimeZoneDidChange, object: nil)
@@ -186,10 +285,38 @@ private final class StatusView: NSStackView {
 			}
 			showIcon(wifi, fallback: wifiText, symbol: symbol, description: description,
 				level: Double(strength) / 100)
+			wifiGroup.isHidden = false
 		} else {
 			wifi.isHidden = true
 			wifiText.isHidden = true
+			wifiGroup.isHidden = true
 		}
+	}
+
+	private func attachTapRecognizers() {
+		let wifiDirectTap = NSClickGestureRecognizer(target: self, action: #selector(openWiFiMenu(_:)))
+		wifiDirectTap.allowedTouchTypes = .direct
+		wifiGroup.addGestureRecognizer(wifiDirectTap)
+
+		let wifiMouseTap = NSClickGestureRecognizer(target: self, action: #selector(openWiFiMenu(_:)))
+		wifiGroup.addGestureRecognizer(wifiMouseTap)
+
+		let batteryDirectTap = NSClickGestureRecognizer(target: self, action: #selector(openBatteryMenu(_:)))
+		batteryDirectTap.allowedTouchTypes = .direct
+		battery.addGestureRecognizer(batteryDirectTap)
+
+		let batteryMouseTap = NSClickGestureRecognizer(target: self, action: #selector(openBatteryMenu(_:)))
+		battery.addGestureRecognizer(batteryMouseTap)
+	}
+
+	@objc private func openWiFiMenu(_ recognizer: NSClickGestureRecognizer) {
+		guard recognizer.state == .ended else { return }
+		SystemStatusMenu.wifi.open()
+	}
+
+	@objc private func openBatteryMenu(_ recognizer: NSClickGestureRecognizer) {
+		guard recognizer.state == .ended else { return }
+		SystemStatusMenu.battery.open()
 	}
 
 	private func refreshBattery() {

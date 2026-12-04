@@ -60,6 +60,8 @@
 + (void)addActiveFunctionRow:(nonnull NSFunctionRow *)arg1;
 @end
 
+extern NSArray<NSView *> * _Nonnull PockTopLevelFunctionRowViews(void);
+
 
 // MARK: DFRFoundation
 extern int _DFRGetServerPID(void);

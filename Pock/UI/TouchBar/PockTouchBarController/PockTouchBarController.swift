@@ -128,7 +128,7 @@ internal class PockTouchBarController: PKTouchBarMouseController {
 	
 	// MARK: Mouse Support
 	private var touchBarView: NSView? {
-		guard let views = NSFunctionRow._topLevelViews() as? [NSView], let view = views.last else {
+		guard let view = PockTopLevelFunctionRowViews().last else {
             Roger.debug("Touch Bar is not available.")
             return nil
 		}

@@ -190,7 +190,7 @@ private final class WeatherButtonController: NSViewController {
 	private let model = WeatherModel.shared
 	private var subscriptions = Set<AnyCancellable>()
 	private var refreshTimer: Timer?
-	private lazy var button = WeatherBadgeButton(target: self, action: #selector(openSettings))
+	private lazy var button = WeatherBadgeButton(target: self, action: #selector(handleTap))
 
 	override func loadView() {
 		view = button
@@ -244,8 +244,14 @@ private final class WeatherButtonController: NSViewController {
 		refreshTimer = timer
 	}
 
-	@objc private func openSettings() {
-		WeatherTouchBarItem.openSettings()
+	@objc private func handleTap() {
+		if NSEvent.modifierFlags.contains(.option) {
+			WeatherTouchBarItem.openSettings()
+			return
+		}
+		if let url = URL(string: "https://www.windy.com/") {
+			NSWorkspace.shared.open(url)
+		}
 	}
 
 	private func render(_ state: WeatherModel.State) {

@@ -27,7 +27,7 @@ internal class EmptyTouchBarController: PKTouchBarMouseController {
 	private var buttonWithMouseOver: NSButton?
 	private var isHandlingAction = false
 	private var touchBarView: NSView? {
-		guard let views = NSFunctionRow._topLevelViews() as? [NSView], let view = views.last else {
+		guard let view = PockTopLevelFunctionRowViews().last else {
 			Roger.debug("Touch Bar is not available.")
 			return nil
 		}
