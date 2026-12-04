@@ -17,3 +17,4 @@ Secrets.plist
 
 ## Local installers
 *.pkg
+*.profraw
