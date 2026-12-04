@@ -1,6 +1,6 @@
-# Contributing To Pock Community
+# Contributing To pock-live
 
-Pock Community is an unofficial community-maintained fork of Pock. It is not the official Pock project. Original authors, copyright notices, and the MIT license must remain credited and preserved.
+`pock-live` is an unofficial fork under the MIT License derived from Pock Community, which comes from Pock (`pock.app`). Original authors, copyright notices, and the MIT license must remain credited and preserved.
 
 ## Ground Rules
 
@@ -23,8 +23,8 @@ Requirements:
 Setup:
 
 ```sh
-git clone git@github.com:kalech7/pock-community.git
-cd pock-community
+git clone git@github.com:julianvitor/pock-live.git
+cd pock-live
 pod install
 open Pock.xcworkspace
 ```
@@ -59,7 +59,7 @@ Use the GitHub issue templates. Include:
 - Mac model and year.
 - Intel or Apple Silicon.
 - Whether the Mac has a physical Touch Bar.
-- Pock Community version, commit, or release.
+- pock-live version, commit, or release.
 - Installed widgets.
 - Clear reproduction steps.
 - Expected and actual behavior.

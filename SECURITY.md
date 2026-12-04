@@ -1,6 +1,6 @@
 # Security Policy
 
-Pock Community is an unofficial community-maintained fork of Pock. Please do not report security-sensitive issues in public GitHub issues.
+`pock-live` is an unofficial fork under the MIT License derived from Pock Community (which comes from Pock / `pock.app`). Please do not report security-sensitive issues in public GitHub issues.
 
 ## Reporting A Vulnerability
 
@@ -10,7 +10,7 @@ Do not include secrets, Apple Developer certificates, provisioning profiles, pri
 
 ## What To Include
 
-- Affected Pock Community version or commit.
+- Affected pock-live version or commit.
 - macOS version and Mac model.
 - Whether the Mac has a physical Touch Bar.
 - Clear reproduction steps.

@@ -77,6 +77,7 @@
 		B89A3F4C2F01111700000005 /* AWSCostEstimate.swift in Sources */ = {isa = PBXBuildFile; fileRef = B89A3F4C2F01111700000006 /* AWSCostEstimate.swift */; };
 		B89A3F4C2F01111700000003 /* TouchBarLayoutEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = B89A3F4C2F01111700000004 /* TouchBarLayoutEditor.swift */; };
 		B89A3F4C2F01111700000007 /* StatusTouchBarItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = B89A3F4C2F01111700000008 /* StatusTouchBarItem.swift */; };
+		B89A3F4C2F01111700000009 /* TouchBarEdgeGlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = B89A3F4C2F0111170000000A /* TouchBarEdgeGlow.swift */; };
 		A774B2F51D1A000100000004 /* pock-agent-activity.rb in Resources */ = {isa = PBXBuildFile; fileRef = A774B2F51D1A000100000014 /* pock-agent-activity.rb */; };
 		A774B2F51D1A000100000005 /* MeetingCalendar.swift in Sources */ = {isa = PBXBuildFile; fileRef = A774B2F51D1A000100000015 /* MeetingCalendar.swift */; };
 		A774B2F51D1A000100000006 /* NextMeetingReminder.swift in Sources */ = {isa = PBXBuildFile; fileRef = A774B2F51D1A000100000016 /* NextMeetingReminder.swift */; };
@@ -211,6 +212,7 @@
 		B89A3F4C2F01111700000006 /* AWSCostEstimate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AWSCostEstimate.swift; sourceTree = "<group>"; };
 		B89A3F4C2F01111700000004 /* TouchBarLayoutEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TouchBarLayoutEditor.swift; sourceTree = "<group>"; };
 		B89A3F4C2F01111700000008 /* StatusTouchBarItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusTouchBarItem.swift; sourceTree = "<group>"; };
+		B89A3F4C2F0111170000000A /* TouchBarEdgeGlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TouchBarEdgeGlow.swift; sourceTree = "<group>"; };
 		A774B2F51D1A000100000014 /* pock-agent-activity.rb */ = {isa = PBXFileReference; lastKnownFileType = text.script.ruby; name = "pock-agent-activity.rb"; path = "scripts/pock-agent-activity.rb"; sourceTree = SOURCE_ROOT; };
 		A774B2F51D1A000100000015 /* MeetingCalendar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingCalendar.swift; sourceTree = "<group>"; };
 		A774B2F51D1A000100000016 /* NextMeetingReminder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NextMeetingReminder.swift; sourceTree = "<group>"; };
@@ -558,6 +560,7 @@
 				B89A3F4C2F01111700000006 /* AWSCostEstimate.swift */,
 				B89A3F4C2F01111700000004 /* TouchBarLayoutEditor.swift */,
 				B89A3F4C2F01111700000008 /* StatusTouchBarItem.swift */,
+				B89A3F4C2F0111170000000A /* TouchBarEdgeGlow.swift */,
 			);
 			path = TouchBar;
 			sourceTree = "<group>";
@@ -947,6 +950,7 @@
 				B89A3F4C2F01111700000005 /* AWSCostEstimate.swift in Sources */,
 				B89A3F4C2F01111700000003 /* TouchBarLayoutEditor.swift in Sources */,
 				B89A3F4C2F01111700000007 /* StatusTouchBarItem.swift in Sources */,
+				B89A3F4C2F01111700000009 /* TouchBarEdgeGlow.swift in Sources */,
 				A774B2F51D1A000100000005 /* MeetingCalendar.swift in Sources */,
 				A774B2F51D1A000100000006 /* NextMeetingReminder.swift in Sources */,
 				A774B2F51D1A000100000008 /* AudioOutputTouchBarItem.swift in Sources */,

@@ -5,11 +5,27 @@
 //  Created by Pierluigi Galdi on 02/05/21.
 //
 
+import AppKit
 import Foundation
 
 extension NSNotification.Name {
 	static let shouldReloadPock = NSNotification.Name("shouldReloadPock")
 	static let shouldEnableAutomaticUpdates = NSNotification.Name("shouldEnableAutomaticUpdates")
+	static let edgeGlowSettingsDidChange = NSNotification.Name("edgeGlowSettingsDidChange")
+}
+
+internal enum EdgeGlowStyle: String, CaseIterable {
+	case solid
+	case rainbow
+
+	var title: String {
+		switch self {
+		case .solid:
+			return "preferences.edge-glow.style.solid".localized
+		case .rainbow:
+			return "preferences.edge-glow.style.rainbow".localized
+		}
+	}
 }
 
 internal enum LayoutStyle: String {
@@ -116,7 +132,21 @@ internal struct Preferences {
 		case showDebugConsoleOnLaunch
 		case pockTouchBarItemIdentifiers
 		case nativeTouchBarToggleEnabled
+		case edgeGlowEnabled
+		case edgeGlowStyle
+		case edgeGlowColorHex
 	}
+
+	static var edgeGlowColor: NSColor {
+		get {
+			let hex: String = self[.edgeGlowColorHex]
+			return NSColor(edgeGlowHex: hex) ?? NSColor(srgbRed: 0.0, green: 0.78, blue: 1.0, alpha: 1.0)
+		}
+		set {
+			self[.edgeGlowColorHex] = newValue.edgeGlowHexString
+		}
+	}
+
 	static subscript<T>(_ key: Keys) -> T {
         get {
             // swiftlint:disable force_cast
@@ -129,6 +159,9 @@ internal struct Preferences {
                 }
                 if T.self == PresentationMode.self, let raw = UserDefaults.standard.value(forKey: key.rawValue) as? String {
                     return PresentationMode(rawValue: raw) as! T
+                }
+                if T.self == EdgeGlowStyle.self, let raw = UserDefaults.standard.value(forKey: key.rawValue) as? String {
+                    return (EdgeGlowStyle(rawValue: raw) ?? .rainbow) as! T
                 }
                 switch key {
                 case .allowBlankTouchBar:
@@ -155,6 +188,12 @@ internal struct Preferences {
 					return [] as! T
 				case .nativeTouchBarToggleEnabled:
 					return true as! T
+				case .edgeGlowEnabled:
+					return true as! T
+				case .edgeGlowStyle:
+					return EdgeGlowStyle.rainbow as! T
+				case .edgeGlowColorHex:
+					return "#00C8FF" as! T
                 }
             }
             return value
@@ -173,5 +212,29 @@ internal struct Preferences {
 				UserDefaults.standard.setValue(newValue, forKey: key.rawValue)
 			}
 		}
+	}
+}
+
+private extension NSColor {
+	convenience init?(edgeGlowHex: String) {
+		var cleaned = edgeGlowHex.trimmingCharacters(in: .whitespacesAndNewlines)
+		if cleaned.hasPrefix("#") {
+			cleaned.removeFirst()
+		}
+		guard cleaned.count == 6, let value = UInt32(cleaned, radix: 16) else {
+			return nil
+		}
+		let r = CGFloat((value >> 16) & 0xFF) / 255.0
+		let g = CGFloat((value >> 8) & 0xFF) / 255.0
+		let b = CGFloat(value & 0xFF) / 255.0
+		self.init(srgbRed: r, green: g, blue: b, alpha: 1.0)
+	}
+
+	var edgeGlowHexString: String {
+		let srgb = usingColorSpace(.sRGB) ?? self
+		let r = Int(round(max(0, min(1, srgb.redComponent)) * 255))
+		let g = Int(round(max(0, min(1, srgb.greenComponent)) * 255))
+		let b = Int(round(max(0, min(1, srgb.blueComponent)) * 255))
+		return String(format: "#%02X%02X%02X", r, g, b)
 	}
 }

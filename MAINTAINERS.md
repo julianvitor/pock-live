@@ -1,6 +1,6 @@
 # Maintainers
 
-Pock Community is an unofficial community-maintained fork of Pock. It exists to keep Pock usable for Touch Bar Mac users while preserving the original project's license, attribution, and history.
+`pock-live` is an unofficial fork under the MIT License derived from Pock Community (which comes from Pock / `pock.app`). It preserves the original project's MIT license and attribution.
 
 This fork must not be presented as the official Pock project.
 
@@ -10,7 +10,7 @@ Maintainers should:
 
 - Preserve the original MIT license and copyright notices.
 - Keep original authors and upstream contributors credited.
-- Keep the name **Pock Community** consistent in documentation and releases.
+- Keep the name **pock-live** consistent in documentation and releases.
 - Prefer small, focused, reviewable changes.
 - Avoid broad rewrites unless required for compatibility or maintainability.
 - Avoid paid services, telemetry, analytics, or tracking.
@@ -26,7 +26,7 @@ Ask for missing environment details:
 - MacBook model and year.
 - Intel or Apple Silicon.
 - Physical Touch Bar availability.
-- Pock Community release, commit, or build source.
+- pock-live release, commit, or build source.
 - Installed widgets.
 - Reproduction steps and logs.
 

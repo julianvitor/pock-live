@@ -250,7 +250,7 @@ internal class AppController: NSResponder {
 			target: self,
 			action: #selector(showPockFromNativeHandle)
 		)
-		item.customizationLabel = "Show Pock"
+		item.customizationLabel = "Show pock-live"
 		nativeReturnHandleItem = item
 		NSTouchBarItem.addSystemTrayItem(item)
 	}

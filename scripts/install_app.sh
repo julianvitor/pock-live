@@ -28,7 +28,7 @@ if [[ -z "$SCHEME" ]]; then
   ')"
 fi
 
-BUILD_DIR="$(mktemp -d "${TMPDIR:-/tmp}/pock-community-build.XXXXXX")"
+BUILD_DIR="$(mktemp -d "${TMPDIR:-/tmp}/pock-live-build.XXXXXX")"
 trap 'rm -rf "$BUILD_DIR"' EXIT
 xcodebuild \
   -workspace Pock.xcworkspace \

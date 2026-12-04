@@ -1,6 +1,6 @@
 ---
 name: Feature request
-about: Suggest a focused improvement for Pock Community
+about: Suggest a focused improvement for pock-live
 title: "[Feature]: "
 labels: enhancement
 assignees: ""
@@ -8,7 +8,7 @@ assignees: ""
 
 ## Disclaimer
 
-Pock Community is an unofficial community-maintained fork of Pock, not the official Pock project.
+pock-live is an unofficial fork under the MIT License derived from Pock Community (which comes from Pock / pock.app).
 
 ## Summary
 

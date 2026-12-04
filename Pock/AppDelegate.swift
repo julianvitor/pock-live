@@ -12,7 +12,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
 	/// MenuBar item and menu
 	private let mainBarItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-	private let mainBarMenu = NSMenu(title: "Pock")
+	private let mainBarMenu = NSMenu(title: "pock-live")
 	
 	private var preferencesMenuItem: NSMenuBadgeItem!
 	private var manageWidgetsMenuItem: NSMenuBadgeItem!
@@ -71,11 +71,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 	}
 
 	private func configureMainBarButton(_ button: NSStatusBarButton) {
-		button.toolTip = "Pock Community"
+		button.toolTip = "pock-live"
 		button.imagePosition = .imageOnly
 		guard let image = NSImage(named: .pockInnerIcon)?.copy() as? NSImage else {
 			Roger.error("Missing menu bar icon asset: `\(NSImage.Name.pockInnerIcon)`")
-			button.title = "Pock"
+			button.title = "pock-live"
 			button.image = nil
 			return
 		}
@@ -150,7 +150,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 		debugMenu.addItem(NSMenuHeader.new(title: "General"))
 		debugMenu.addItem(withTitle: "Open On-Board…", action: #selector(openOnBoardController), keyEquivalent: "")
 		debugMenu.addItem(withTitle: "Toggle Touch Bar visibility", action: #selector(toggleTouchBarVisibility), keyEquivalent: "")
-		debugMenu.addItem(withTitle: "Relaunch Pock", action: #selector(relaunch), keyEquivalent: "")
+		debugMenu.addItem(withTitle: "Relaunch pock-live", action: #selector(relaunch), keyEquivalent: "")
 		let debugMenuItem = NSMenuItem(title: "Debug…", action: nil, keyEquivalent: "")
 		debugMenuItem.submenu = debugMenu
 		debugMenuItem.view = NSMenuItemCustomView(item: debugMenuItem)

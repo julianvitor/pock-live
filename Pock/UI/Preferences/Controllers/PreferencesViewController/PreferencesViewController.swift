@@ -41,6 +41,13 @@ class PreferencesViewController: NSViewController {
 	@IBOutlet private weak var checkForUpdatesOnceADayCheckbox: NSButton!
 	@IBOutlet private weak var checkForUpdatesNowButton: NSButton!
     @IBOutlet private weak var checkForUpdatesSpinner: NSProgressIndicator!
+
+	/// Edge Glow
+	private let edgeGlowTitleLabel = NSTextField(labelWithString: "")
+	private let edgeGlowEnabledCheckbox = NSButton(checkboxWithTitle: "", target: nil, action: nil)
+	private let edgeGlowStyleLabel = NSTextField(labelWithString: "")
+	private let edgeGlowStyleSegmentedControl = NSSegmentedControl(labels: ["", ""], trackingMode: .selectOne, target: nil, action: nil)
+	private let edgeGlowColorWell = NSColorWell()
 	
 	// MARK: Overrides
 	
@@ -55,6 +62,7 @@ class PreferencesViewController: NSViewController {
 	
 	override func viewDidLoad() {
 		super.viewDidLoad()
+		installEdgeGlowSection()
 		configureUIElements()
 		localizeUIElements()
 	}
@@ -77,6 +85,10 @@ class PreferencesViewController: NSViewController {
 	
 	override func viewWillDisappear() {
 		super.viewWillDisappear()
+		edgeGlowColorWell.deactivate()
+		if NSColorPanel.shared.isVisible {
+			NSColorPanel.shared.orderOut(nil)
+		}
 		NSApp.deactivate()
 	}
 	
@@ -99,6 +111,8 @@ class PreferencesViewController: NSViewController {
 		updateLayoutStyleUIElements()
 		/// Default Touch Bar Presentation Mode
 		updateDefaultPresentationModePopUpButton()
+		/// Edge Glow
+		updateEdgeGlowUIElements()
 		/// Build info
 		versionLabel.stringValue = Updater.fullAppVersion
 	}
@@ -119,9 +133,93 @@ class PreferencesViewController: NSViewController {
 		cursorOptionsTitleLabel.stringValue = "preferences.cursor-options.title".localized
 		enableMouseSupportCheckbox.title = "preferences.cursor-options.enable-mouse-support".localized
 		showTrackingAreaCheckbox.title = "preferences.cursor-options.show-tracking-area".localized
+
+		edgeGlowTitleLabel.stringValue = "preferences.edge-glow.title".localized
+		edgeGlowEnabledCheckbox.title = "preferences.edge-glow.enable".localized
+		edgeGlowStyleLabel.stringValue = "preferences.edge-glow.style".localized
+		edgeGlowStyleSegmentedControl.setLabel(EdgeGlowStyle.solid.title, forSegment: 0)
+		edgeGlowStyleSegmentedControl.setLabel(EdgeGlowStyle.rainbow.title, forSegment: 1)
 		
 		checkForUpdatesOnceADayCheckbox.title = "preferences.updates.check-for-updates-once-a-day".localized
 		checkForUpdatesNowButton.title = "general.action.check-for-updates".localized
+	}
+
+	private func installEdgeGlowSection() {
+		guard let cursorSection = cursorOptionsTitleLabel.superview,
+			  let mainStack = cursorSection.superview as? NSStackView else {
+			return
+		}
+		edgeGlowTitleLabel.font = cursorOptionsTitleLabel.font
+		edgeGlowTitleLabel.textColor = cursorOptionsTitleLabel.textColor
+
+		edgeGlowEnabledCheckbox.target = self
+		edgeGlowEnabledCheckbox.action = #selector(didChangeEdgeGlowEnabled(_:))
+
+		edgeGlowStyleLabel.font = defaultTouchBarPresentationModeLabel.font
+		edgeGlowStyleLabel.textColor = .labelColor
+
+		edgeGlowStyleSegmentedControl.target = self
+		edgeGlowStyleSegmentedControl.action = #selector(didChangeEdgeGlowStyle(_:))
+
+		edgeGlowColorWell.target = self
+		edgeGlowColorWell.action = #selector(didChangeEdgeGlowColor(_:))
+		NSLayoutConstraint.activate([
+			edgeGlowColorWell.widthAnchor.constraint(equalToConstant: 44),
+			edgeGlowColorWell.heightAnchor.constraint(equalToConstant: 22)
+		])
+
+		let styleRow = NSStackView(views: [edgeGlowStyleLabel, edgeGlowStyleSegmentedControl, edgeGlowColorWell])
+		styleRow.orientation = .horizontal
+		styleRow.alignment = .centerY
+		styleRow.spacing = 10
+
+		let sectionStack = NSStackView(views: [edgeGlowTitleLabel, edgeGlowEnabledCheckbox, styleRow])
+		sectionStack.orientation = .vertical
+		sectionStack.alignment = .leading
+		sectionStack.spacing = 6
+
+		let separator = NSBox()
+		separator.boxType = .separator
+		separator.setContentHuggingPriority(.init(750), for: .vertical)
+		separator.widthAnchor.constraint(equalToConstant: 305).isActive = true
+
+		mainStack.addArrangedSubview(separator)
+		mainStack.addArrangedSubview(sectionStack)
+		sectionStack.trailingAnchor.constraint(equalTo: mainStack.trailingAnchor).isActive = true
+	}
+
+	private func updateEdgeGlowUIElements() {
+		let isEnabled: Bool = Preferences[.edgeGlowEnabled]
+		let style: EdgeGlowStyle = Preferences[.edgeGlowStyle]
+		edgeGlowEnabledCheckbox.state = isEnabled ? .on : .off
+		edgeGlowStyleSegmentedControl.selectedSegment = style == .solid ? 0 : 1
+		edgeGlowStyleSegmentedControl.isEnabled = isEnabled
+		edgeGlowStyleLabel.textColor = isEnabled ? .labelColor : .disabledControlTextColor
+		edgeGlowColorWell.color = Preferences.edgeGlowColor
+		let isColorActive = isEnabled && style == .solid
+		edgeGlowColorWell.isEnabled = isColorActive
+		edgeGlowColorWell.alphaValue = isColorActive ? 1.0 : 0.4
+		if !isColorActive {
+			edgeGlowColorWell.deactivate()
+		}
+	}
+
+	@objc private func didChangeEdgeGlowEnabled(_ sender: NSButton) {
+		Preferences[.edgeGlowEnabled] = sender.state == .on
+		updateEdgeGlowUIElements()
+		NotificationCenter.default.post(name: .edgeGlowSettingsDidChange, object: nil)
+	}
+
+	@objc private func didChangeEdgeGlowStyle(_ sender: NSSegmentedControl) {
+		let style: EdgeGlowStyle = sender.selectedSegment == 0 ? .solid : .rainbow
+		Preferences[.edgeGlowStyle] = style.rawValue
+		updateEdgeGlowUIElements()
+		NotificationCenter.default.post(name: .edgeGlowSettingsDidChange, object: nil)
+	}
+
+	@objc private func didChangeEdgeGlowColor(_ sender: NSColorWell) {
+		Preferences.edgeGlowColor = sender.color
+		NotificationCenter.default.post(name: .edgeGlowSettingsDidChange, object: nil)
 	}
 	
 	private func updateDefaultPresentationModePopUpButton() {

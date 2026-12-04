@@ -1,6 +1,6 @@
 ---
 name: macOS compatibility report
-about: Report whether Pock Community works on a specific macOS and MacBook model
+about: Report whether pock-live works on a specific macOS and MacBook model
 title: "[Compatibility]: macOS "
 labels: compatibility
 assignees: ""
@@ -8,7 +8,7 @@ assignees: ""
 
 ## Disclaimer
 
-Pock Community is an unofficial community-maintained fork of Pock, not the official Pock project.
+pock-live is an unofficial fork under the MIT License derived from Pock Community (which comes from Pock / pock.app).
 
 ## Compatibility Result
 
@@ -26,7 +26,7 @@ Pock Community is an unofficial community-maintained fork of Pock, not the offic
 | MacBook model and year |  |
 | Processor | Intel / Apple Silicon |
 | Physical Touch Bar | yes / no |
-| Pock Community version, commit, or release |  |
+| pock-live version, commit, or release |  |
 | Installed from release or built locally |  |
 
 ## Compatibility Table Row

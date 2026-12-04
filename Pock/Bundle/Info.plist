@@ -55,6 +55,8 @@
 			<string>$(PRODUCT_MODULE_NAME).WidgetsInstaller</string>
 		</dict>
 	</array>
+	<key>CFBundleDisplayName</key>
+	<string>pock-live</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIconFile</key>

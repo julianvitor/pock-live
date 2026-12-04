@@ -4,7 +4,7 @@ Describe the change in a few sentences.
 
 ## Motivation
 
-Why is this change needed for Pock Community?
+Why is this change needed for pock-live?
 
 ## Changes Made
 
@@ -29,7 +29,7 @@ Attach screenshots if UI changed. For Touch Bar screenshots, use `Shift + Comman
 ## Checklist
 
 - [ ] This PR does not claim this fork is the official Pock project.
-- [ ] I used the name "Pock Community" consistently in user-facing documentation.
+- [ ] I used the name "pock-live" consistently in user-facing documentation.
 - [ ] Original attribution and the MIT license are preserved.
 - [ ] The change is small, focused, and reviewable.
 - [ ] I avoided unrelated formatting or generated-file churn.

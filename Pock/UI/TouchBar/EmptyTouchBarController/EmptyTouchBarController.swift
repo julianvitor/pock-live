@@ -44,6 +44,19 @@ internal class EmptyTouchBarController: PKTouchBarMouseController {
 	override func present() {
 		super.present()
 		updateUIState()
+		TouchBarEdgeGlowController.shared.attach { [weak self] in
+			[self?.actionButton].compactMap { $0 }
+		}
+	}
+
+	override func minimize() {
+		TouchBarEdgeGlowController.shared.detach()
+		super.minimize()
+	}
+
+	override func dismiss() {
+		TouchBarEdgeGlowController.shared.detach()
+		super.dismiss()
 	}
 
 	override func reloadScreenEdgeController() {

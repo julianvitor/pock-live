@@ -8,7 +8,7 @@ Long titles scroll slowly across their cards. If Reduce Motion is enabled in mac
 
 The local installer adds Pock's Codex hooks automatically when it finds a Codex configuration directory. The installed app also sets them up the first time you open **AI Activity**. Existing hooks are preserved.
 
-Approve the Pock Community entries in **Settings → Hooks** in Codex or with `/hooks` in the CLI. Codex requires this review before it runs new hook commands. Pock's hook commands verify the bundled script's SHA-256 before running it. A change to the script requires a new review. [Codex hooks](https://learn.chatgpt.com/docs/hooks#review-and-trust-hooks)
+Approve the pock-live entries in **Settings → Hooks** in Codex or with `/hooks` in the CLI. Codex requires this review before it runs new hook commands. Pock's hook commands verify the bundled script's SHA-256 before running it. A change to the script requires a new review. [Codex hooks](https://learn.chatgpt.com/docs/hooks#review-and-trust-hooks)
 
 Pock looks up the active chat's name by ID in the latest 2 MiB of Codex's local `session_index.jsonl`. If Codex has yet to save a name or Pock cannot find it there, the card shows the project folder or a generic session label with the last eight characters of the session ID. Pock reads the name without opening the chat transcript or copying it into the activity file.
 

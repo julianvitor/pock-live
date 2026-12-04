@@ -1,6 +1,6 @@
 # Instructions for AI Coding Agents
 
-This repository is an unofficial community-maintained fork of Pock. Never claim or imply that this fork is the official Pock project.
+This repository is **pock-live**, an unofficial fork under the MIT License derived from Pock Community, which comes from the original Pock project (`pock.app`). Never claim or imply that this fork is the official upstream project.
 
 ## Required Constraints
 

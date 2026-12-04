@@ -180,6 +180,7 @@ internal class PockTouchBarController: PKTouchBarMouseController {
 		updateDisplayedItems()
 		TouchBarHelper.presentOnTop(touchBar, placement: configuration.placement)
 		TouchBarHelper.setPresentationMode(to: configuration.mode)
+		attachEdgeGlow()
 		if panel == nil {
 			checkForBlankTouchBar()
 		}
@@ -189,6 +190,7 @@ internal class PockTouchBarController: PKTouchBarMouseController {
 		cancelBlankTouchBarCheck()
 		emptyTouchBarController?.dismiss()
 		emptyTouchBarController = nil
+		TouchBarEdgeGlowController.shared.detach()
 		guard isVisible else {
 			return
 		}
@@ -217,6 +219,7 @@ internal class PockTouchBarController: PKTouchBarMouseController {
 	override func minimize() {
 		cancelBlankTouchBarCheck()
 		emptyTouchBarController?.dismiss()
+		TouchBarEdgeGlowController.shared.detach()
 		stopStatusWidgets()
 		resetPanel()
 		super.minimize()
@@ -224,6 +227,7 @@ internal class PockTouchBarController: PKTouchBarMouseController {
 	
 	override func dismiss() {
 		cancelBlankTouchBarCheck()
+		TouchBarEdgeGlowController.shared.detach()
 		stopStatusWidgets()
 		resetPanel()
 		emptyTouchBarController?.dismiss()
@@ -399,6 +403,7 @@ internal class PockTouchBarController: PKTouchBarMouseController {
 		if nextPanel == .audio { audioPanel.start() }
 		// Changing the modal bar for every menu leaves a gap while TouchBarServer updates its surfaces.
 		updateDisplayedItems()
+		attachEdgeGlow()
 		if panel == nil { checkForBlankTouchBar() }
 		refreshScreenEdgeAfterPresentation()
 	}
@@ -433,8 +438,18 @@ internal class PockTouchBarController: PKTouchBarMouseController {
 		emptyTouchBarController = nil
 		guard isVisible, !AppController.shared.isLocked else { return }
 		updateDisplayedItems()
+		attachEdgeGlow()
 		if panel == nil { checkForBlankTouchBar() }
 		refreshScreenEdgeAfterPresentation()
+	}
+
+	private func attachEdgeGlow() {
+		TouchBarEdgeGlowController.shared.attach { [weak self] in
+			guard let self = self, let touchBar = self.touchBar else { return [] }
+			return touchBar.itemIdentifiers.compactMap { identifier in
+				(self.cachedItems[identifier] ?? touchBar.item(forIdentifier: identifier))?.view
+			}
+		}
 	}
 
 	private func updateDisplayedItems() {
@@ -664,7 +679,7 @@ internal final class TouchBarSwapHandleView: NSButton {
 		focusRingType = .none
 		wantsLayer = true
 		layer?.backgroundColor = NSColor.clear.cgColor
-		toolTip = direction == .toNative ? "Show native Touch Bar" : "Show Pock"
+		toolTip = direction == .toNative ? "Show native Touch Bar" : "Show pock-live"
 		setAccessibilityLabel(toolTip)
 	}
 

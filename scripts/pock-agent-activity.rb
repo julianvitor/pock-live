@@ -8,7 +8,7 @@ require 'tempfile'
 
 LEASE_SECONDS = 10 * 60
 MAX_PAYLOAD_BYTES = 2 * 1024 * 1024
-POCK_HOOK_LABEL = 'Pock Community: update Touch Bar activity'
+POCK_HOOK_LABEL = 'pock-live: update Touch Bar activity'
 # Read and check the exact bytes before running the script approved in Codex.
 VERIFIED_HOOK = 'path, hash = ARGV.shift(2); code = File.binread(path); abort "Pock hook changed" unless Digest::SHA256.hexdigest(code) == hash; eval(code.force_encoding(Encoding::UTF_8), TOPLEVEL_BINDING, path, 1)'.freeze
 VERIFIED_COMMAND = ['/usr/bin/env', '-u', 'RUBYOPT', '-u', 'RUBYLIB', '/usr/bin/ruby', '--disable=gems', '-rdigest', '-e', VERIFIED_HOOK].freeze
@@ -117,7 +117,7 @@ def install_codex_hooks
       file.close
       File.rename(file.path, path)
     end
-    puts 'Codex hooks installed. Review Pock Community in Codex Settings → Hooks.'
+    puts 'Codex hooks installed. Review pock-live in Codex Settings → Hooks.'
   end
 end
 

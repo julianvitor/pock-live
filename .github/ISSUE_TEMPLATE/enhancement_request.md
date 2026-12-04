@@ -1,6 +1,6 @@
 ---
 name: Enhancement request
-about: Suggest an improvement to existing Pock Community behavior
+about: Suggest an improvement to existing pock-live behavior
 title: "[Enhancement]: "
 labels: enhancement
 assignees: ""
@@ -8,7 +8,7 @@ assignees: ""
 
 ## Disclaimer
 
-Pock Community is an unofficial community-maintained fork of Pock, not the official Pock project.
+pock-live is an unofficial fork under the MIT License derived from Pock Community (which comes from Pock / pock.app).
 
 ## Existing Behavior
 

@@ -25,7 +25,7 @@ internal final class TouchBarLayoutEditor: NSWindowController, NSWindowDelegate,
 
 		var detail: String {
 			switch self {
-			case .primary: return "Shown when you open Pock.".localized
+			case .primary: return "Shown when you open pock-live.".localized
 			case .secondary: return "Opened with the AI button.".localized
 			case .available: return "Drop a widget here to hide it.".localized
 			}

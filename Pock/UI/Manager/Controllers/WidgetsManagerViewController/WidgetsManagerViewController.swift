@@ -199,7 +199,7 @@ extension WidgetsManagerViewController {
 		widgetUpdateButton.isHidden = isBuiltIn
 		if case .builtIn(let widget) = selectedEntry {
 			widgetNameLabel.stringValue = widget.name
-			widgetAuthorLabel.stringValue = "Built into Pock".localized
+			widgetAuthorLabel.stringValue = "Built into pock-live".localized
 			widgetVersionLabel.stringValue = Updater.fullAppVersion
 			widgetUpdateStatusLabel.isHidden = true
 			return

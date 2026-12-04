@@ -1,6 +1,6 @@
 ---
 name: Bug report
-about: Report incorrect behavior in Pock Community
+about: Report incorrect behavior in pock-live
 title: "[Bug]: "
 labels: bug
 assignees: ""
@@ -8,7 +8,7 @@ assignees: ""
 
 ## Disclaimer
 
-Pock Community is an unofficial community-maintained fork of Pock, not the official Pock project.
+pock-live is an unofficial fork under the MIT License derived from Pock Community (which comes from Pock / pock.app).
 
 ## Summary
 
@@ -36,7 +36,7 @@ Describe what happened instead.
 | MacBook model and year |  |
 | Processor | Intel / Apple Silicon |
 | Physical Touch Bar | yes / no |
-| Pock Community version, commit, or release |  |
+| pock-live version, commit, or release |  |
 | Installed from release or built locally |  |
 | Installed widgets |  |
 

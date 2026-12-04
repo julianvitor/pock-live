@@ -8,19 +8,19 @@
 */
 
 // MARK: Base
-"base.website_url" = "https://github.com/kalech7/pock-community";
+"base.website_url" = "https://github.com/julianvitor/pock-live";
 "base.widget" = "widget";
 
 // MARK: General
-"general.welcome-to-pock" = "Benvenuto su Pock";
+"general.welcome-to-pock" = "Benvenuto su pock-live";
 "general.pock-widgets-manager" = "Widget manager per la Touch Bar del Macbook";
 
 // MARK: MainBarMenu
 // General
 "menu.general" = "Generale";
-"menu.about" = "Riguardo Pock";
+"menu.about" = "Riguardo pock-live";
 "menu.preferences" = "Preferenze…";
-"menu.show-pock" = "Mostra Pock";
+"menu.show-pock" = "Mostra pock-live";
 "menu.show-native-touchbar" = "Mostra Touch Bar di macOS";
 "menu.native-touchbar-switch" = "Mostra selettore Touch Bar";
 "touchbar.switch" = "Selettore Touch Bar";
@@ -31,33 +31,33 @@
 "menu.widgets.install-widget" = "Installa widget…";
 // Customisation
 "menu.customization" = "Personalizzazione";
-"menu.customization.pock" = "Personalizza Pock…";
+"menu.customization.pock" = "Personalizza pock-live…";
 "menu.customization.control-strip" = "Personalizza Control Strip…";
 // Advanced
 "menu.advanced" = "Avanzate";
 "menu.advanced.re-install-default-widgets" = "Reinstalla widget predefiniti…";
 "menu.advanced.open-widgets-folder" = "Apri la cartella dei widgets…";
-"menu.advanced.reload_pock" = "Ricarica Pock…";
-"menu.advanced.relaunch_pock" = "Riavvia Pock…";
+"menu.advanced.reload_pock" = "Ricarica pock-live…";
+"menu.advanced.relaunch_pock" = "Riavvia pock-live…";
 "menu.advanced.reload_touchbar" = "Ricarica Control Strip…";
 "menu.advanced.relaunch_touchbar" = "Riavvia Touch Bar…";
 "menu.developers" = "Sviluppatore";
 "menu.advanced.show_debug_console" = "Mostra la console di debug…";
 // Quit
 "menu.goodbye" = "Arrivederci";
-"menu.quit" = "Chiudi Pock";
+"menu.quit" = "Chiudi pock-live";
 
 // MARK: Onboard Screen
 "onboard.title" = "Ottieni il Massimo dalla Touch Bar del tuo Macbook Pro";
-"onboard.body" = "Pock è dotato di widget predefiniti che ti permettono di accedere a informazioni, comandi e funzionalità essenziali dei tuoi servizi più utilizzati.";
+"onboard.body" = "pock-live è dotato di widget predefiniti che ti permettono di accedere a informazioni, comandi e funzionalità essenziali dei tuoi servizi più utilizzati.";
 "onboard.footer" = "Segui le istruzioni sulla Touch Bar per installare i widget predefiniti";
 "onboard.open-preferences" = "Apri Preferenze…";
 "onboard.continue-with-default-settings" = "Continua con le impostazioni predefinite";
 "onboard.setup.title" = "Configurazione rapida";
-"onboard.accessibility.required" = "Consenti Accessibilita per permettere a Pock di gestire correttamente i controlli della Touch Bar.";
+"onboard.accessibility.required" = "Consenti Accessibilita per permettere a pock-live di gestire correttamente i controlli della Touch Bar.";
 "onboard.accessibility.granted" = "Il permesso Accessibilita e attivo.";
 "onboard.accessibility.open-settings" = "Apri impostazioni Accessibilita";
-"onboard.launch-at-login" = "Avvia Pock al login";
+"onboard.launch-at-login" = "Avvia pock-live al login";
 
 // MARK: Preferences
 "preferences.window.title" = "Preferenze";
@@ -70,20 +70,26 @@
 "preferences.layout.title" = "Layout";
 
 "preferences.double-control.title" = "Passa alla Touch Bar predefinita";
-"preferences.double-control.desc" = "Premi `Control + Option + Command + P` per passare da Pock alla Touch Bar di sistema e viceversa.";
+"preferences.double-control.desc" = "Premi `Control + Option + Command + P` per passare da pock-live alla Touch Bar di sistema e viceversa.";
 "preferences.default-touchbar.shows" = "La Touch Bar predefinita mostra:";
-"preferences.default-touchbar.desc" = "Per funzionare correttamente, Pock potrebbe sovrascrivere le impostazioni predefinite della Touch Bar. Puoi sempre configurare le impostazioni predefinite da ‘Preferenze di Sistema > Tastiera’ per adattare la Touch Bar alle tue esigenze.";
+"preferences.default-touchbar.desc" = "Per funzionare correttamente, pock-live potrebbe sovrascrivere le impostazioni predefinite della Touch Bar. Puoi sempre configurare le impostazioni predefinite da ‘Preferenze di Sistema > Tastiera’ per adattare la Touch Bar alle tue esigenze.";
 
 "preferences.cursor-options.title" = "Opzioni Cursore";
 "preferences.cursor-options.enable-mouse-support" = "Abilita il supporto del cursore";
 "preferences.cursor-options.show-tracking-area" = "Mostra area di tracciamento";
 
+"preferences.edge-glow.title" = "Bagliore sui bordi";
+"preferences.edge-glow.enable" = "Attiva bagliore sui bordi quando la Touch Bar è accesa";
+"preferences.edge-glow.style" = "Stile:";
+"preferences.edge-glow.style.solid" = "Colore fisso";
+"preferences.edge-glow.style.rainbow" = "Arcobaleno";
+
 "preferences.updates.check-for-updates-once-a-day" = "Verifica disponibilità aggiornamenti una volta al giorno";
 
 "preferences.updates.already-on-latest-version.title" = "Versione installata: %@";
-"preferences.updates.already-on-latest-version.message" = "L’ultima versione di Pock è già installata.";
+"preferences.updates.already-on-latest-version.message" = "L’ultima versione di pock-live è già installata.";
 "preferences.updates.new-version-available.title" = "Nuova versione disponibile";
-"preferences.updates.new-version-available.message" = "Vuoi aggiornare Pock dalla versione %@ alla versione %@?";
+"preferences.updates.new-version-available.message" = "Vuoi aggiornare pock-live dalla versione %@ alla versione %@?";
 
 // MARK: Layout Style
 "layout-style.show-control-strip" = "Mostra Control Strip";
@@ -103,14 +109,14 @@
 "widgets-manager.list.title" = "Widget Manager";
 "widgets-manager.list.select-widget" = "Seleziona un widget dalla lista";
 "widgets-manager.list.will-be-updated" = "\"%@\" widget sarà aggiornato";
-"widgets-manager.list.did-update" = "\"%@\" widget aggiornato.\nRiavvia Pock per aggiornare.";
+"widgets-manager.list.did-update" = "\"%@\" widget aggiornato.\nRiavvia pock-live per aggiornare.";
 "widgets-manager.loading-preferences" = "Caricamento preferenze…";
 "widgets-manager.list.no-preferences" = "Questo widget non ha preferenze";
 "widgets-manager.list.reset-preferences" = "Ripristina i valori di default";
 
 // MARK: Empty Touch Bar
 "widgets.defaults.tap-to-install" = "Tocca per installare i widget predefiniti…";
-"widgets.empty.add-widgets-to-pock" = "Tocca per aggiungere widget a Pock…";
+"widgets.empty.add-widgets-to-pock" = "Tocca per aggiungere widget a pock-live…";
 
 // MARK: Widget Install/Update
 
@@ -118,7 +124,7 @@
 "widget.install.default.body" = "Vuoi installare i widget predefiniti?";
 
 "widget.installing.default.body" = "Elaborato: %d/%d";
-"widget.installed.default.success.body" = "Widget predefiniti installati!\nClicca su `Riavvia` per riavviare Pock e goderti la tua nuova Touch Bar!";
+"widget.installed.default.success.body" = "Widget predefiniti installati!\nClicca su `Riavvia` per riavviare pock-live e goderti la tua nuova Touch Bar!";
 
 "widget.install.drag-here.title" = "Installa un nuovo widget";
 "widget.install.drag-here.body" = "Trascina il file del widget all'interno di questa finestra di dialogo, o fai clic sul pulsante `Scegli...` per selezionare il file.";
@@ -152,13 +158,13 @@
 "widget.error.body" = "Si è verificato un errore durante il processo.\n\n%@";
 
 "widget.remove.success.title" = "Widget rimosso correttamente!";
-"widget.remove.success.body" = "Ottimo, %@ widget è stato rimosso.\nClicca su `Riavvia` per riavviare Pock.";
+"widget.remove.success.body" = "Ottimo, %@ widget è stato rimosso.\nClicca su `Riavvia` per riavviare pock-live.";
 
 "widget.install.success.title" = "Che successo!";
-"widget.install.success.body" = "Congratulazioni, %@ widget è pronto per essere aggiunto alla Touch Bar.\nRicarica Pock e clicca su `Personalizza Pock…` per personalizzare la tua esperienza con i widget.";
+"widget.install.success.body" = "Congratulazioni, %@ widget è pronto per essere aggiunto alla Touch Bar.\nRicarica pock-live e clicca su `Personalizza pock-live…` per personalizzare la tua esperienza con i widget.";
 
 "widget.update.success.title" = "Fatto!";
-"widget.update.success.body" = "Congratulazioni, %@ widget è ora aggiornato all’ultima versione.\nClicca su `Riavvia` per riavviare Pock.";
+"widget.update.success.body" = "Congratulazioni, %@ widget è ora aggiornato all’ultima versione.\nClicca su `Riavvia` per riavviare pock-live.";
 
 // MARK: Actions
 "general.action.cancel" = "Cancella";
@@ -187,7 +193,7 @@
 "error.updater.invalid-endpoint-url" = "URL non valido.";
 "error.updater.response-error" = "Risposta non valida dal server: %@";
 "error.updater.parsing-error" = "Dati di risposta non validi.";
-"error.updater.invalid-core-version" = "È disponibile una nuova versione del widget, ma la tua versione di Pock non è supportata. Aggiorna alla versione minima supportata (%@) per installare la nuova versione del widget.";
+"error.updater.invalid-core-version" = "È disponibile una nuova versione del widget, ma la tua versione di pock-live non è supportata. Aggiorna alla versione minima supportata (%@) per installare la nuova versione del widget.";
 
 "error.downloader.invalid-file-url" = "Impossibile trovare il file richiesto sul server remoto.";
 "error.downloader.response-error" = "Impossibile richiedere il file. Risposta del server: %@";

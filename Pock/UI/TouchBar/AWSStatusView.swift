@@ -309,7 +309,7 @@ internal enum AWSCLI {
 			return "AWS endpoint unreachable. Check the region and network connection.".localized
 		}
 		if error.contains("unknown options") {
-			return "The installed AWS CLI does not support the options used by Pock. Update AWS CLI v2.".localized
+			return "The installed AWS CLI does not support the options used by pock-live. Update AWS CLI v2.".localized
 		}
 		return "AWS CLI failed. Check the profile, region and connection.".localized
 	}

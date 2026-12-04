@@ -39,7 +39,7 @@
                             <rect key="frame" x="46" y="394" width="570" height="30"/>
                             <textFieldCell key="cell" selectable="YES" alignment="center" id="hLt-Sr-Qie">
                                 <font key="font" textStyle="callout" name=".SFNS-Regular"/>
-                                <string key="title">Pock comes with default widgets to give you access to the most essential information and functionality of your frequently used applications.</string>
+                                <string key="title">pock-live comes with default widgets to give you access to the most essential information and functionality of your frequently used applications.</string>
                                 <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog"/>
                                 <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
                             </textFieldCell>
