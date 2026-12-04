@@ -211,10 +211,9 @@ private final class SystemMonitorTouchBarView: NSView {
 	private let sparklineView = CPUSparklineView(frame: NSRect(x: 0, y: 0, width: 17, height: 24))
 	private let primaryLabel = NSTextField(labelWithString: "CPU 0%")
 	private let secondaryLabel = NSTextField(labelWithString: "RAM 0%")
-	private let openMonitorButton = NSButton()
 
 	override var intrinsicContentSize: NSSize {
-		return NSSize(width: 88, height: 30)
+		return NSSize(width: 78, height: 30)
 	}
 
 	override init(frame frameRect: NSRect) {
@@ -235,7 +234,6 @@ private final class SystemMonitorTouchBarView: NSView {
 		super.layout()
 		bgLayer.frame = bounds.insetBy(dx: 1, dy: 2)
 		thermalDot.frame = CGRect(x: 4, y: (bgLayer.bounds.height - 4.5) * 0.5, width: 4.5, height: 4.5)
-		openMonitorButton.frame = NSRect(x: bounds.width - 14, y: 7, width: 12, height: 16)
 	}
 
 	func startMonitoring() {
@@ -288,22 +286,6 @@ private final class SystemMonitorTouchBarView: NSView {
 		addSubview(sparklineView)
 		addSubview(textStack)
 
-		openMonitorButton.isBordered = false
-		openMonitorButton.bezelStyle = .regularSquare
-		openMonitorButton.title = ""
-		openMonitorButton.imageScaling = .scaleProportionallyDown
-		if #available(macOS 11.0, *) {
-			let config = NSImage.SymbolConfiguration(pointSize: 9, weight: .medium)
-			openMonitorButton.image = NSImage(systemSymbolName: "waveform.path.ecg", accessibilityDescription: "Activity Monitor")?.withSymbolConfiguration(config)
-		}
-		openMonitorButton.contentTintColor = NSColor.white.withAlphaComponent(0.62)
-		openMonitorButton.target = self
-		openMonitorButton.action = #selector(openDetailsPanel)
-		let btnDirect = NSClickGestureRecognizer(target: self, action: #selector(openDetailsPanel))
-		btnDirect.allowedTouchTypes = .direct
-		openMonitorButton.addGestureRecognizer(btnDirect)
-		addSubview(openMonitorButton)
-
 		NSLayoutConstraint.activate([
 			sparklineView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 11),
 			sparklineView.centerYAnchor.constraint(equalTo: centerYAnchor),
@@ -311,7 +293,7 @@ private final class SystemMonitorTouchBarView: NSView {
 			sparklineView.heightAnchor.constraint(equalToConstant: 24),
 
 			textStack.leadingAnchor.constraint(equalTo: sparklineView.trailingAnchor, constant: 3),
-			textStack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -14),
+			textStack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -5),
 			textStack.centerYAnchor.constraint(equalTo: centerYAnchor)
 		])
 
@@ -368,7 +350,7 @@ public class SystemMonitorWidget: NSObject, PKWidget {
 
 	public required override init() {
 		super.init()
-		let contentView = SystemMonitorTouchBarView(frame: NSRect(x: 0, y: 0, width: 88, height: 30))
+		let contentView = SystemMonitorTouchBarView(frame: NSRect(x: 0, y: 0, width: 78, height: 30))
 		self.monitorView = contentView
 		self.view = contentView
 	}
