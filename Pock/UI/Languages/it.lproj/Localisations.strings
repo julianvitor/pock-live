@@ -43,6 +43,7 @@
 "menu.advanced.relaunch_touchbar" = "Riavvia Touch Bar…";
 "menu.developers" = "Sviluppatore";
 "menu.advanced.show_debug_console" = "Mostra la console di debug…";
+"menu.advanced.open_logs_folder" = "Apri cartella dei log…";
 // Quit
 "menu.goodbye" = "Arrivederci";
 "menu.quit" = "Chiudi pock-live";
@@ -78,11 +79,17 @@
 "preferences.cursor-options.enable-mouse-support" = "Abilita il supporto del cursore";
 "preferences.cursor-options.show-tracking-area" = "Mostra area di tracciamento";
 
-"preferences.edge-glow.title" = "Bagliore sui bordi";
-"preferences.edge-glow.enable" = "Attiva bagliore sui bordi quando la Touch Bar è accesa";
+"preferences.edge-glow.title" = "Bagliore ed Effetti";
+"preferences.edge-glow.enable" = "Illumina i bordi solo alla ricezione di notifiche";
+"preferences.edge-glow.duration" = "Durata bagliore:";
+"preferences.edge-glow.test" = "Test";
 "preferences.edge-glow.style" = "Stile:";
 "preferences.edge-glow.style.solid" = "Colore fisso";
 "preferences.edge-glow.style.rainbow" = "Arcobaleno";
+"preferences.edge-glow.idle.enable" = "Copri la Touch Bar con effetto ambientale quando inattiva";
+"preferences.edge-glow.idle.delay" = "Attiva dopo:";
+"preferences.edge-glow.oneko.enable" = "Mostra gattino sulla Touch Bar (segue il tocco)";
+"preferences.edge-glow.accessibility.hint" = "Consenti Accessibilità per rilevare le notifiche…";
 
 "preferences.updates.check-for-updates-once-a-day" = "Verifica disponibilità aggiornamenti una volta al giorno";
 

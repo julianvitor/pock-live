@@ -477,22 +477,28 @@ internal final class TouchBarEdgeGlowView: NSView {
 internal final class TouchBarEdgeGlowController {
 	static let shared = TouchBarEdgeGlowController()
 
-	private static let widgetScale: CGFloat = 0.85
-	private static let horizontalEdgeInset: CGFloat = 3.5
-
 	private let powerMonitor = TouchBarPowerMonitor()
+	private let notificationMonitor = SystemNotificationMonitor()
 	private var glowView: TouchBarEdgeGlowView?
+	private var idleView: TouchBarIdleEffectView?
+	private var onekoView: TouchBarOnekoView?
 	private var isAttached = false
 	private var attachGeneration = 0
 	private var viewsProvider: (() -> [NSView])?
-	private weak var scaledStackView: NSStackView?
-	private var scaledViews: [NSView] = []
-	private var frameObservers: [NSObjectProtocol] = []
-	private var isApplyingContentScaling = false
+	private weak var hostTouchBarView: NSView?
+
+	private var isNotificationGlowActive = false
+	private var isIdleEffectVisible = false
+	private var notificationHideWorkItem: DispatchWorkItem?
+	private var idleTimer: Timer?
+	private var touchEventMonitor: Any?
 
 	private init() {
 		powerMonitor.onLitStateChange = { [weak self] isLit in
 			self?.handleLitStateChange(isLit)
+		}
+		notificationMonitor.onNotificationReceived = { [weak self] in
+			self?.triggerNotificationGlow()
 		}
 		NotificationCenter.default.addObserver(
 			self,
@@ -500,11 +506,19 @@ internal final class TouchBarEdgeGlowController {
 			name: .edgeGlowSettingsDidChange,
 			object: nil
 		)
+		NotificationCenter.default.addObserver(
+			self,
+			selector: #selector(handleTestNotificationGlow),
+			name: .edgeGlowTestRequested,
+			object: nil
+		)
 	}
 
 	deinit {
 		NotificationCenter.default.removeObserver(self)
-		resetContentScaling()
+		stopTouchEventMonitor()
+		cancelTimers()
+		notificationMonitor.stop()
 		powerMonitor.stop()
 	}
 
@@ -513,89 +527,364 @@ internal final class TouchBarEdgeGlowController {
 		isAttached = true
 		attachGeneration += 1
 		let generation = attachGeneration
+		Roger.info("[TouchBarEdgeGlowController] attach (glow=\(isNotificationGlowEnabled), idle=\(isIdleEffectEnabled), oneko=\(isOnekoEnabled))")
 
-		guard Preferences[.edgeGlowEnabled] as Bool else {
-			removeGlowView(animated: false)
-			resetContentScaling()
-			powerMonitor.stop()
+		reconfigureServices(resetIdleTimer: true)
+		guard isAnyFeatureEnabled else {
 			return
 		}
 
-		powerMonitor.start()
 		[0.0, 0.05, 0.15, 0.35, 0.75].forEach { delay in
 			async(after: delay) { [weak self] in
 				guard let self = self,
 					  self.isAttached,
 					  self.attachGeneration == generation,
-					  Preferences[.edgeGlowEnabled] as Bool else {
+					  self.isAnyFeatureEnabled else {
 					return
 				}
-				self.installGlowViewIfPossible()
+				self.installOverlayViewsIfPossible()
 			}
 		}
 	}
 
 	func detach() {
+		if isAttached {
+			Roger.info("[TouchBarEdgeGlowController] detach")
+		}
 		isAttached = false
 		attachGeneration += 1
 		viewsProvider = nil
-		removeGlowView(animated: false)
-		resetContentScaling()
+		hostTouchBarView = nil
+		isNotificationGlowActive = false
+		isIdleEffectVisible = false
+		cancelTimers()
+		stopTouchEventMonitor()
+		notificationMonitor.stop()
 		powerMonitor.stop()
+		removeOverlayViews(animated: false)
+	}
+
+	private var isNotificationGlowEnabled: Bool {
+		return Preferences[.edgeGlowEnabled] as Bool
+	}
+
+	private var isIdleEffectEnabled: Bool {
+		return Preferences[.touchBarIdleEffectEnabled] as Bool
+	}
+
+	private var isOnekoEnabled: Bool {
+		return Preferences[.onekoCatEnabled] as Bool
+	}
+
+	private var isAnyFeatureEnabled: Bool {
+		return isNotificationGlowEnabled || isIdleEffectEnabled || isOnekoEnabled
 	}
 
 	@objc private func handleSettingsDidChange() {
 		guard isAttached else { return }
-		if Preferences[.edgeGlowEnabled] as Bool {
-			powerMonitor.start()
-			installGlowViewIfPossible()
-		} else {
-			removeGlowView(animated: true)
-			resetContentScaling()
-			powerMonitor.stop()
+		reconfigureServices(resetIdleTimer: true)
+		if isAnyFeatureEnabled {
+			installOverlayViewsIfPossible()
 		}
+	}
+
+	@objc private func handleTestNotificationGlow() {
+		guard isAttached else { return }
+		wakeFromIdle(animated: true)
+		triggerNotificationGlow(force: true)
+	}
+
+	private func reconfigureServices(resetIdleTimer: Bool) {
+		if !isAnyFeatureEnabled {
+			isNotificationGlowActive = false
+			isIdleEffectVisible = false
+			cancelTimers()
+			stopTouchEventMonitor()
+			notificationMonitor.stop()
+			powerMonitor.stop()
+			removeOverlayViews(animated: true)
+			return
+		}
+
+		powerMonitor.start()
+
+		if isNotificationGlowEnabled {
+			notificationMonitor.start()
+		} else {
+			isNotificationGlowActive = false
+			notificationHideWorkItem?.cancel()
+			notificationHideWorkItem = nil
+			notificationMonitor.stop()
+			glowView?.setLit(false, animated: true)
+		}
+
+		if isIdleEffectEnabled {
+			startTouchEventMonitorIfNeeded()
+			if resetIdleTimer {
+				isIdleEffectVisible = false
+				idleView?.setActive(false, animated: true)
+				scheduleIdleTimerIfNeeded()
+			}
+		} else {
+			isIdleEffectVisible = false
+			idleTimer?.invalidate()
+			idleTimer = nil
+			idleView?.setActive(false, animated: true)
+		}
+
+		if isIdleEffectEnabled || isOnekoEnabled {
+			startTouchEventMonitorIfNeeded()
+		} else {
+			stopTouchEventMonitor()
+		}
+
+		if !isOnekoEnabled {
+			onekoView?.removeFromSuperview()
+			onekoView = nil
+		}
+
+		updateOnekoPauseState()
+		syncOverlayAppearances()
 	}
 
 	private func handleLitStateChange(_ isLit: Bool) {
-		guard isAttached, Preferences[.edgeGlowEnabled] as Bool else { return }
-		if isLit, glowView?.superview == nil {
-			installGlowViewIfPossible()
+		guard isAttached, isAnyFeatureEnabled else { return }
+		if isLit {
+			notificationMonitor.refreshAttachmentIfNeeded()
+			installOverlayViewsIfPossible()
+			if isIdleEffectEnabled {
+				isIdleEffectVisible = false
+				idleView?.setActive(false, animated: false)
+				scheduleIdleTimerIfNeeded()
+			}
+			if isNotificationGlowActive && isNotificationGlowEnabled {
+				glowView?.setLit(true, animated: true)
+			}
+		} else {
+			idleTimer?.invalidate()
+			idleTimer = nil
+			isIdleEffectVisible = false
+			idleView?.setActive(false, animated: false)
+			glowView?.setLit(false, animated: false)
 		}
-		glowView?.setLit(isLit, animated: true)
+		updateOnekoPauseState()
 	}
 
-	private func installGlowViewIfPossible() {
+	private func triggerNotificationGlow(force: Bool = false) {
+		guard isAttached, force || isNotificationGlowEnabled else { return }
+		Roger.info("[TouchBarEdgeGlowController] triggerNotificationGlow (force=\(force), lit=\(powerMonitor.isTouchBarLit))")
+		installOverlayViewsIfPossible(forceGlowView: force)
+		guard let glowView = glowView else { return }
+
+		let style: EdgeGlowStyle = Preferences[.edgeGlowStyle]
+		glowView.configure(style: style, color: Preferences.edgeGlowColor)
+
+		isNotificationGlowActive = true
+		if powerMonitor.isTouchBarLit {
+			glowView.setLit(true, animated: true)
+		}
+
+		notificationHideWorkItem?.cancel()
+		let duration = Preferences.edgeGlowNotificationDuration
+		let work = DispatchWorkItem { [weak self] in
+			guard let self = self else { return }
+			self.isNotificationGlowActive = false
+			self.glowView?.setLit(false, animated: true)
+			if !self.isNotificationGlowEnabled {
+				self.removeGlowViewOnly(animated: true)
+			}
+		}
+		notificationHideWorkItem = work
+		DispatchQueue.main.asyncAfter(deadline: .now() + duration, execute: work)
+	}
+
+	private func scheduleIdleTimerIfNeeded() {
+		idleTimer?.invalidate()
+		idleTimer = nil
+		guard isAttached,
+			  isIdleEffectEnabled,
+			  powerMonitor.isTouchBarLit,
+			  !isIdleEffectVisible else {
+			return
+		}
+		let delay = Preferences.touchBarIdleDelay
+		idleTimer = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { [weak self] _ in
+			self?.activateIdleEffect()
+		}
+	}
+
+	private func activateIdleEffect() {
+		guard isAttached, isIdleEffectEnabled, powerMonitor.isTouchBarLit else { return }
+		Roger.info("[TouchBarEdgeGlowController] activateIdleEffect")
+		installOverlayViewsIfPossible()
+		guard let idleView = idleView else { return }
+
+		let style: EdgeGlowStyle = Preferences[.edgeGlowStyle]
+		idleView.configure(style: style, color: Preferences.edgeGlowColor)
+		isIdleEffectVisible = true
+		idleView.setActive(true, animated: true)
+		updateOnekoPauseState()
+	}
+
+	private func wakeFromIdle(animated: Bool = true) {
+		if isIdleEffectVisible {
+			Roger.info("[TouchBarEdgeGlowController] wakeFromIdle")
+			isIdleEffectVisible = false
+			idleView?.setActive(false, animated: animated)
+		}
+		updateOnekoPauseState()
+		scheduleIdleTimerIfNeeded()
+	}
+
+	private func updateOnekoPauseState() {
+		let shouldPause = !isOnekoEnabled || !powerMonitor.isTouchBarLit || isIdleEffectVisible
+		onekoView?.setPaused(shouldPause)
+	}
+
+	private func startTouchEventMonitorIfNeeded() {
+		guard touchEventMonitor == nil else { return }
+		touchEventMonitor = NSEvent.addLocalMonitorForEvents(
+			matching: [.directTouch, .leftMouseDown, .leftMouseDragged, .scrollWheel]
+		) { [weak self] event in
+			self?.handleLocalTouchBarEvent(event)
+			return event
+		}
+	}
+
+	private func stopTouchEventMonitor() {
+		if let monitor = touchEventMonitor {
+			NSEvent.removeMonitor(monitor)
+			touchEventMonitor = nil
+		}
+	}
+
+	private func handleLocalTouchBarEvent(_ event: NSEvent) {
+		guard isAttached, (isIdleEffectEnabled || isOnekoEnabled) else { return }
+		guard isTouchBarInteractionEvent(event) else { return }
+
+		let touchPoint = onekoView.flatMap { resolveTouchBarPoint(from: event, in: $0) }
+		if isOnekoEnabled, let touchPoint = touchPoint, event.type != .scrollWheel {
+			onekoView?.moveToTouchPoint(touchPoint)
+		}
+
+		guard isIdleEffectEnabled else { return }
+		if isIdleEffectVisible {
+			let shouldWake: Bool
+			if event.type == .directTouch {
+				shouldWake = !event.touches(matching: .began, in: nil).isEmpty
+			} else {
+				shouldWake = true
+			}
+			if shouldWake {
+				DispatchQueue.main.async { [weak self] in
+					self?.wakeFromIdle(animated: true)
+				}
+			}
+		} else {
+			scheduleIdleTimerIfNeeded()
+		}
+	}
+
+	private func resolveTouchBarPoint(from event: NSEvent, in targetView: NSView) -> CGPoint? {
+		if event.type == .directTouch {
+			let touches = event.allTouches().filter { $0.type == .direct }
+			guard let touch = touches.first(where: { $0.phase == .began || $0.phase == .moved || $0.phase == .stationary }) ?? touches.first else {
+				return nil
+			}
+			if targetView.window != nil {
+				let loc = touch.location(in: targetView)
+				if loc.x.isFinite && loc.y.isFinite && (loc != .zero || targetView.bounds.contains(loc)) {
+					return loc
+				}
+			}
+			let norm = touch.normalizedPosition
+			if norm.x.isFinite && norm.y.isFinite && targetView.bounds.width > 0 {
+				return CGPoint(x: norm.x * targetView.bounds.width, y: norm.y * targetView.bounds.height)
+			}
+			return nil
+		}
+		if let hostWindow = hostTouchBarView?.window, event.window === hostWindow {
+			return targetView.convert(event.locationInWindow, from: nil)
+		}
+		return nil
+	}
+
+	private func isTouchBarInteractionEvent(_ event: NSEvent) -> Bool {
+		if event.type == .directTouch {
+			return true
+		}
+		if let hostWindow = hostTouchBarView?.window, event.window === hostWindow {
+			return true
+		}
+		return false
+	}
+
+	private func installOverlayViewsIfPossible(forceGlowView: Bool = false) {
 		guard let hostView = resolveHostTouchBarView() else { return }
+		hostTouchBarView = hostView
 		let backgroundView = findFunctionRowBackgroundView(in: hostView)
 		let stackView = findTouchBarItemStackView(in: backgroundView ?? hostView)
 		let containerView = stackView?.superview ?? backgroundView ?? hostView
 
-		let view = glowView ?? TouchBarEdgeGlowView(frame: containerView.bounds)
-		glowView = view
-
 		let style: EdgeGlowStyle = Preferences[.edgeGlowStyle]
-		view.configure(style: style, color: Preferences.edgeGlowColor)
+		let color = Preferences.edgeGlowColor
 
-		let wasNewlyAdded = view.superview !== containerView
-		if let stackView = stackView, stackView.superview === containerView {
-			if wasNewlyAdded {
-				view.removeFromSuperview()
-				view.frame = containerView.bounds
-				containerView.addSubview(view, positioned: .below, relativeTo: stackView)
+		if isOnekoEnabled {
+			let cat = onekoView ?? TouchBarOnekoView(frame: containerView.bounds)
+			onekoView = cat
+			placeSubview(cat, in: containerView, positionedAbove: stackView)
+			updateOnekoPauseState()
+		}
+
+		if isIdleEffectEnabled {
+			let idle = idleView ?? TouchBarIdleEffectView(frame: containerView.bounds)
+			idleView = idle
+			idle.onWakeInteraction = { [weak self] in
+				self?.wakeFromIdle(animated: true)
 			}
-		} else if wasNewlyAdded {
+			idle.configure(style: style, color: color)
+			placeSubview(idle, in: containerView, positionedAbove: onekoView ?? stackView)
+			idle.setActive(isIdleEffectVisible && powerMonitor.isTouchBarLit, animated: false)
+		}
+
+		if isNotificationGlowEnabled || forceGlowView || isNotificationGlowActive {
+			let glow = glowView ?? TouchBarEdgeGlowView(frame: containerView.bounds)
+			glowView = glow
+			glow.configure(style: style, color: color)
+			placeSubview(glow, in: containerView, positionedAbove: idleView ?? onekoView ?? stackView)
+			glow.setLit(isNotificationGlowActive && powerMonitor.isTouchBarLit, animated: false)
+		}
+	}
+
+	private func placeSubview(_ view: NSView, in containerView: NSView, positionedAbove sibling: NSView?) {
+		let needsAttach = view.superview !== containerView
+		if needsAttach {
 			view.removeFromSuperview()
 			view.frame = containerView.bounds
+			if let sibling = sibling, sibling.superview === containerView {
+				containerView.addSubview(view, positioned: .above, relativeTo: sibling)
+			} else {
+				containerView.addSubview(view, positioned: .above, relativeTo: nil)
+			}
+		} else if containerView.subviews.last !== view && sibling == nil {
 			containerView.addSubview(view, positioned: .above, relativeTo: nil)
-		} else if containerView.subviews.last !== view {
-			containerView.addSubview(view, positioned: .above, relativeTo: nil)
+		} else if let sibling = sibling,
+				  sibling.superview === containerView,
+				  let viewIndex = containerView.subviews.firstIndex(of: view),
+				  let siblingIndex = containerView.subviews.firstIndex(of: sibling),
+				  viewIndex < siblingIndex {
+			containerView.addSubview(view, positioned: .above, relativeTo: sibling)
 		}
 		if view.frame != containerView.bounds {
 			view.frame = containerView.bounds
 		}
+	}
 
-		applyContentScaling(to: stackView)
-		view.setLit(powerMonitor.isTouchBarLit, animated: wasNewlyAdded)
+	private func syncOverlayAppearances() {
+		let style: EdgeGlowStyle = Preferences[.edgeGlowStyle]
+		let color = Preferences.edgeGlowColor
+		glowView?.configure(style: style, color: color)
+		idleView?.configure(style: style, color: color)
 	}
 
 	private func findFunctionRowBackgroundView(in root: NSView) -> NSView? {
@@ -618,94 +907,20 @@ internal final class TouchBarEdgeGlowController {
 		return root.subviews.compactMap { $0 as? NSStackView }.first
 	}
 
-	private func applyContentScaling(to stackView: NSStackView?) {
-		guard let stackView = stackView, !isApplyingContentScaling else { return }
-		isApplyingContentScaling = true
-		defer { isApplyingContentScaling = false }
-
-		clearFrameObservers()
-		scaledStackView = stackView
-		if stackView.edgeInsets.left != Self.horizontalEdgeInset || stackView.edgeInsets.right != Self.horizontalEdgeInset {
-			stackView.edgeInsets = NSEdgeInsets(top: 0, left: Self.horizontalEdgeInset, bottom: 0, right: Self.horizontalEdgeInset)
-		}
-
-		var targets: [NSView] = []
-		for itemView in stackView.arrangedSubviews {
-			if let scrollView = itemView.recursiveSubviews.compactMap({ $0 as? NSScrollView }).first,
-			   let docStack = scrollView.documentView as? NSStackView {
-				targets.append(contentsOf: docStack.arrangedSubviews)
-				observeFrame(of: docStack)
-			} else {
-				targets.append(itemView)
-			}
-		}
-
-		observeFrame(of: stackView)
-		scaledViews = targets
-		for target in targets {
-			applyCenteredSublayerScale(Self.widgetScale, to: target)
-			observeFrame(of: target)
-		}
+	private func cancelTimers() {
+		notificationHideWorkItem?.cancel()
+		notificationHideWorkItem = nil
+		idleTimer?.invalidate()
+		idleTimer = nil
 	}
 
-	private func applyCenteredSublayerScale(_ scale: CGFloat, to view: NSView) {
-		view.wantsLayer = true
-		guard let layer = view.layer else { return }
-		let bounds = view.bounds
-		guard bounds.width > 0, bounds.height > 0 else { return }
-		let tx = bounds.midX * (1 - scale)
-		let ty = bounds.midY * (1 - scale)
-		var transform = CATransform3DMakeTranslation(tx, ty, 0)
-		transform = CATransform3DScale(transform, scale, scale, 1)
-		guard !CATransform3DEqualToTransform(layer.sublayerTransform, transform) else { return }
-		CATransaction.begin()
-		CATransaction.setDisableActions(true)
-		layer.sublayerTransform = transform
-		CATransaction.commit()
-	}
-
-	private func observeFrame(of view: NSView) {
-		view.postsFrameChangedNotifications = true
-		let token = NotificationCenter.default.addObserver(
-			forName: NSView.frameDidChangeNotification,
-			object: view,
-			queue: .main
-		) { [weak self] _ in
-			DispatchQueue.main.async {
-				guard let self = self, self.isAttached, Preferences[.edgeGlowEnabled] as Bool else { return }
-				self.applyContentScaling(to: self.scaledStackView)
-			}
-		}
-		frameObservers.append(token)
-	}
-
-	private func clearFrameObservers() {
-		for token in frameObservers {
-			NotificationCenter.default.removeObserver(token)
-		}
-		frameObservers.removeAll()
-	}
-
-	private func resetContentScaling() {
-		clearFrameObservers()
-		scaledStackView?.edgeInsets = .zero
-		scaledStackView = nil
-		for view in scaledViews {
-			CATransaction.begin()
-			CATransaction.setDisableActions(true)
-			view.layer?.sublayerTransform = CATransform3DIdentity
-			CATransaction.commit()
-		}
-		scaledViews.removeAll()
-	}
-
-	private func removeGlowView(animated: Bool) {
+	private func removeGlowViewOnly(animated: Bool) {
 		guard let view = glowView else { return }
 		if animated {
 			view.setLit(false, animated: true)
 			async(after: 0.28) { [weak self, weak view] in
 				guard let self = self, let view = view else { return }
-				if !(Preferences[.edgeGlowEnabled] as Bool) || !self.isAttached {
+				if !self.isNotificationGlowActive && !self.isNotificationGlowEnabled {
 					view.removeFromSuperview()
 					if self.glowView === view {
 						self.glowView = nil
@@ -716,6 +931,29 @@ internal final class TouchBarEdgeGlowController {
 			view.setLit(false, animated: false)
 			view.removeFromSuperview()
 			glowView = nil
+		}
+	}
+
+	private func removeOverlayViews(animated: Bool) {
+		removeGlowViewOnly(animated: animated)
+		onekoView?.removeFromSuperview()
+		onekoView = nil
+		guard let idle = idleView else { return }
+		if animated {
+			idle.setActive(false, animated: true)
+			async(after: 0.25) { [weak self, weak idle] in
+				guard let self = self, let idle = idle else { return }
+				if !self.isIdleEffectEnabled || !self.isAttached {
+					idle.removeFromSuperview()
+					if self.idleView === idle {
+						self.idleView = nil
+					}
+				}
+			}
+		} else {
+			idle.setActive(false, animated: false)
+			idle.removeFromSuperview()
+			idleView = nil
 		}
 	}
 

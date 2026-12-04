@@ -12,6 +12,7 @@ extension NSNotification.Name {
 	static let shouldReloadPock = NSNotification.Name("shouldReloadPock")
 	static let shouldEnableAutomaticUpdates = NSNotification.Name("shouldEnableAutomaticUpdates")
 	static let edgeGlowSettingsDidChange = NSNotification.Name("edgeGlowSettingsDidChange")
+	static let edgeGlowTestRequested = NSNotification.Name("edgeGlowTestRequested")
 }
 
 internal enum EdgeGlowStyle: String, CaseIterable {
@@ -135,6 +136,30 @@ internal struct Preferences {
 		case edgeGlowEnabled
 		case edgeGlowStyle
 		case edgeGlowColorHex
+		case edgeGlowNotificationDuration
+		case touchBarIdleEffectEnabled
+		case touchBarIdleDelay
+		case onekoCatEnabled
+	}
+
+	static var edgeGlowNotificationDuration: Double {
+		get {
+			let value: Double = self[.edgeGlowNotificationDuration]
+			return min(max(value, 1.0), 60.0)
+		}
+		set {
+			self[.edgeGlowNotificationDuration] = min(max(newValue, 1.0), 60.0)
+		}
+	}
+
+	static var touchBarIdleDelay: Double {
+		get {
+			let value: Double = self[.touchBarIdleDelay]
+			return min(max(value, 3.0), 120.0)
+		}
+		set {
+			self[.touchBarIdleDelay] = min(max(newValue, 3.0), 120.0)
+		}
 	}
 
 	static var edgeGlowColor: NSColor {
@@ -194,6 +219,14 @@ internal struct Preferences {
 					return EdgeGlowStyle.rainbow as! T
 				case .edgeGlowColorHex:
 					return "#00C8FF" as! T
+				case .edgeGlowNotificationDuration:
+					return 5.0 as! T
+				case .touchBarIdleEffectEnabled:
+					return true as! T
+				case .touchBarIdleDelay:
+					return 15.0 as! T
+				case .onekoCatEnabled:
+					return true as! T
                 }
             }
             return value

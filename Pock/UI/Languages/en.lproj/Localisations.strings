@@ -43,6 +43,7 @@
 "menu.advanced.relaunch_touchbar" = "Relaunch Touch Bar…";
 "menu.developers" = "Developers";
 "menu.advanced.show_debug_console" = "Show debug console…";
+"menu.advanced.open_logs_folder" = "Open logs folder…";
 // Quit
 "menu.goodbye" = "Goodbye";
 "menu.quit" = "Quit pock-live";
@@ -79,11 +80,17 @@ You can always configure default settings from `System Preferences > Keyboard` t
 "preferences.cursor-options.enable-mouse-support" = "Enable cursor support";
 "preferences.cursor-options.show-tracking-area" = "Show tracking area";
 
-"preferences.edge-glow.title" = "Edge Glow";
-"preferences.edge-glow.enable" = "Enable glowing edge effect when Touch Bar is lit";
+"preferences.edge-glow.title" = "Glow & Idle Effects";
+"preferences.edge-glow.enable" = "Glow edges only on incoming notifications";
+"preferences.edge-glow.duration" = "Notification glow:";
+"preferences.edge-glow.test" = "Test";
 "preferences.edge-glow.style" = "Style:";
 "preferences.edge-glow.style.solid" = "Solid color";
 "preferences.edge-glow.style.rainbow" = "Rainbow";
+"preferences.edge-glow.idle.enable" = "Cover Touch Bar with ambient effect when idle";
+"preferences.edge-glow.idle.delay" = "Activate after:";
+"preferences.edge-glow.oneko.enable" = "Show mini Touch Bar cat (follows your touch)";
+"preferences.edge-glow.accessibility.hint" = "Grant Accessibility permission to detect notifications…";
 
 "preferences.updates.check-for-updates-once-a-day" = "Check for updates once a day";
 

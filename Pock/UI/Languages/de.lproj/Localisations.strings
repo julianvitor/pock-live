@@ -43,6 +43,7 @@
 "menu.advanced.relaunch_touchbar" = "Touch Bar neu starten…";
 "menu.developers" = "Entwickler";
 "menu.advanced.show_debug_console" = "Debug-Konsole anzeigen…";
+"menu.advanced.open_logs_folder" = "Log-Ordner öffnen…";
 // Quit
 "menu.goodbye" = "Auf Wiedersehen!";
 "menu.quit" = "pock-live beenden";
@@ -78,11 +79,17 @@
 "preferences.cursor-options.enable-mouse-support" = "Cursor-Unterstützung einstellen";
 "preferences.cursor-options.show-tracking-area" = "Tracking-Bereich anzeigen";
 
-"preferences.edge-glow.title" = "Randleuchten";
-"preferences.edge-glow.enable" = "Leuchtende Ränder aktivieren, wenn die Touch Bar leuchtet";
+"preferences.edge-glow.title" = "Leuchten & Ruhemodus-Effekt";
+"preferences.edge-glow.enable" = "Ränder nur bei eingehenden Benachrichtigungen beleuchten";
+"preferences.edge-glow.duration" = "Leuchtdauer:";
+"preferences.edge-glow.test" = "Testen";
 "preferences.edge-glow.style" = "Stil:";
 "preferences.edge-glow.style.solid" = "Einfarbig";
 "preferences.edge-glow.style.rainbow" = "Regenbogen";
+"preferences.edge-glow.idle.enable" = "Touch Bar bei Inaktivität vollflächig beleuchten";
+"preferences.edge-glow.idle.delay" = "Start nach:";
+"preferences.edge-glow.oneko.enable" = "Mini-Katze auf der Touch Bar anzeigen (folgt Berührungen)";
+"preferences.edge-glow.accessibility.hint" = "Bedienungshilfen für Benachrichtigungen erlauben…";
 
 "preferences.updates.check-for-updates-once-a-day" = "Einmal täglich nach Updates suchen";
 

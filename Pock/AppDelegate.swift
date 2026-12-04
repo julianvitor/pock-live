@@ -24,8 +24,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 		#if DEBUG
         Roger.allowedLevels = [.error, .debug, .info]
 		#else
-		Roger.allowedLevels = []
+		Roger.allowedLevels = [.error, .info]
 		#endif
+		Roger.info("Session started — v\(Updater.fullAppVersion), macOS \(ProcessInfo.processInfo.operatingSystemVersionString), pid=\(ProcessInfo.processInfo.processIdentifier), logFile=\(Roger.logFileURL.path)")
 
 		/// Add main bar menu item
 		addMainBarItem()
@@ -55,6 +56,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 	}
 	
 	func applicationWillTerminate(_ notification: Notification) {
+		Roger.info("Application terminating — tearing down Touch Bar")
 		/// Tear down Pock to be sure to reset user defined Touch Bar settings.
 		AppController.shared.tearDownTouchBar()
 	}
@@ -134,6 +136,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             target: self,
             selector: #selector(selectAdvancedSectionItem(_:)),
             keyEquivalent: "d"
+        ))
+        menu.addItem(NSMenuItemCustomView.new(
+            title: "menu.advanced.open_logs_folder".localized,
+            target: self,
+            selector: #selector(selectAdvancedSectionItem(_:)),
+            keyEquivalent: "l"
         ))
 		let menuItem = NSMenuItem(title: "menu.advanced".localized, action: nil, keyEquivalent: "")
 		menuItem.submenu = menu
@@ -335,9 +343,14 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
 	@objc private func toggleNativeTouchBarSwitch() {
 		let isEnabled = Preferences[.nativeTouchBarToggleEnabled] as Bool
-		Preferences[.nativeTouchBarToggleEnabled] = !isEnabled
+		let nextEnabled = !isEnabled
+		Preferences[.nativeTouchBarToggleEnabled] = nextEnabled
 		updateNativeTouchBarToggleMenuItem()
 		AppController.shared.refreshNativeTouchBarSwitch()
+		if !nextEnabled && AppController.shared.isShowingNativeTouchBar {
+			AppController.shared.showPockTouchBar()
+			return
+		}
 		guard AppController.shared.isVisible else {
 			return
 		}
@@ -395,6 +408,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             }
         case "d":
             AppController.shared.showDebugConsole()
+        case "l":
+            try? FileManager.default.createDirectory(at: Roger.logDirectoryURL, withIntermediateDirectories: true)
+            NSWorkspace.shared.open(Roger.logDirectoryURL)
         default:
             return
         }

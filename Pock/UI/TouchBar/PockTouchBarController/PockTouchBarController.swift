@@ -174,9 +174,11 @@ internal class PockTouchBarController: PKTouchBarMouseController {
 
 	internal func restorePresentation() {
 		guard AppController.shared.isLocked == false, isVisible else {
+			Roger.info("[PockTouchBarController] restorePresentation skipped (locked=\(AppController.shared.isLocked), isVisible=\(isVisible))")
 			return
 		}
 		let configuration = presentationConfiguration
+		Roger.info("[PockTouchBarController] restorePresentation panel=\(String(describing: panel)) mode=\(configuration.mode) items=\(displayedItemIdentifiers.map(\.rawValue))")
 		updateDisplayedItems()
 		TouchBarHelper.presentOnTop(touchBar, placement: configuration.placement)
 		TouchBarHelper.setPresentationMode(to: configuration.mode)
@@ -187,6 +189,7 @@ internal class PockTouchBarController: PKTouchBarMouseController {
 	}
 
 	internal func suspendPresentation() {
+		Roger.info("[PockTouchBarController] suspendPresentation (isVisible=\(isVisible), hasTouchBar=\(touchBar != nil))")
 		cancelBlankTouchBarCheck()
 		emptyTouchBarController?.dismiss()
 		emptyTouchBarController = nil
@@ -204,8 +207,12 @@ internal class PockTouchBarController: PKTouchBarMouseController {
 
 	internal func resumePresentation() {
 		guard AppController.shared.isLocked == false, isVisible == false else {
+			Roger.info("[PockTouchBarController] resumePresentation skipped (locked=\(AppController.shared.isLocked), isVisible=\(isVisible))")
 			return
 		}
+		Roger.info("[PockTouchBarController] resumePresentation rebuilding touchBar (hadTouchBar=\(touchBar != nil))")
+		resetPanel()
+		touchBar = nil
 		isVisible = true
 		restorePresentation()
 		async(after: 0.05) { [weak self] in
@@ -392,6 +399,7 @@ internal class PockTouchBarController: PKTouchBarMouseController {
 
 	private func showPanel(_ nextPanel: Panel?) {
 		guard isVisible, !AppController.shared.isLocked, panel != nextPanel else { return }
+		Roger.info("[PockTouchBarController] showPanel \(String(describing: panel)) -> \(String(describing: nextPanel))")
 		cancelBlankTouchBarCheck()
 		edgeController?.tearDown(invalidate: true)
 		edgeController = nil
@@ -419,7 +427,9 @@ internal class PockTouchBarController: PKTouchBarMouseController {
 		back.visibilityPriority = Self.navigationPriority
 		let native = NSCustomTouchBarItem(identifier: Self.nativeIdentifier)
 		native.view = TouchBarSwapHandleView(
+			width: 62,
 			direction: .toNative,
+			displayText: "macOS",
 			label: "menu.show-native-touchbar".localized,
 			target: AppController.shared,
 			action: #selector(AppController.showNativeTouchBarFromHandle)
@@ -515,8 +525,10 @@ internal class PockTouchBarController: PKTouchBarMouseController {
 				return
 			}
 			if self.currentItems.isEmpty && self.widgets.isEmpty {
+				Roger.info("[PockTouchBarController] Showing EmptyTouchBarController (.installDefault)")
 				self.emptyTouchBarController = AppController.shared.showEmptyTouchBarController(with: .installDefault)
 			} else if self.currentItems.isEmpty {
+				Roger.info("[PockTouchBarController] Showing EmptyTouchBarController (.empty)")
 				self.emptyTouchBarController = AppController.shared.showEmptyTouchBarController(with: .empty)
 			}
 		}
@@ -639,6 +651,7 @@ internal final class TouchBarSwapHandleView: NSButton {
 	}
 	private let direction: Direction
 	private let preferredWidth: CGFloat
+	private let displayText: String?
 
 	override var intrinsicContentSize: NSSize {
 		return NSSize(width: preferredWidth, height: 30)
@@ -647,12 +660,15 @@ internal final class TouchBarSwapHandleView: NSButton {
 	internal init(
 		width: CGFloat = 26,
 		direction: Direction,
+		displayText: String? = nil,
 		label: String? = nil,
+		usesDirectTouchGesture: Bool = true,
 		target: AnyObject?,
 		action: Selector?
 	) {
 		self.preferredWidth = width
 		self.direction = direction
+		self.displayText = displayText
 		super.init(frame: NSRect(x: 0, y: 0, width: width, height: 30))
 		self.target = target
 		self.action = action
@@ -661,12 +677,15 @@ internal final class TouchBarSwapHandleView: NSButton {
 			toolTip = label
 			setAccessibilityLabel(label)
 		}
-		addDirectTouchGesture()
+		if usesDirectTouchGesture {
+			addDirectTouchGesture()
+		}
 	}
 
 	required init?(coder: NSCoder) {
 		self.preferredWidth = 26
 		self.direction = .toNative
+		self.displayText = nil
 		super.init(coder: coder)
 		setup()
 	}
@@ -709,11 +728,41 @@ internal final class TouchBarSwapHandleView: NSButton {
 	}
 
 	override func draw(_ dirtyRect: NSRect) {
-		let capsule = NSRect(x: bounds.midX - 11, y: bounds.midY - 8, width: 22, height: 16)
+		let capsuleWidth = max(22, preferredWidth - 4)
+		let capsule = NSRect(x: bounds.midX - capsuleWidth / 2, y: bounds.midY - 9, width: capsuleWidth, height: 18)
 		let isPressed = cell?.isHighlighted == true
-		NSColor.white.withAlphaComponent(isPressed ? 0.23 : 0.14).setFill()
+		let fillAlpha: CGFloat = displayText != nil ? (isPressed ? 0.34 : 0.22) : (isPressed ? 0.23 : 0.14)
+		NSColor.white.withAlphaComponent(fillAlpha).setFill()
 		NSBezierPath(roundedRect: capsule, xRadius: 6, yRadius: 6).fill()
 		let directionMultiplier: CGFloat = direction == .toNative ? 1 : -1
+
+		if let displayText = displayText, !displayText.isEmpty {
+			let attrs: [NSAttributedString.Key: Any] = [
+				.font: NSFont.systemFont(ofSize: 10, weight: .semibold),
+				.foregroundColor: NSColor.white.withAlphaComponent(isPressed ? 1.0 : 0.92)
+			]
+			let textSize = displayText.size(withAttributes: attrs)
+			let arrowOffset: CGFloat = 5
+			let textX = direction == .toPock
+				? capsule.midX - textSize.width / 2 + arrowOffset * 0.7
+				: capsule.midX - textSize.width / 2 - arrowOffset * 0.7
+			let textRect = NSRect(x: textX, y: capsule.midY - textSize.height / 2, width: textSize.width, height: textSize.height)
+			displayText.draw(in: textRect, withAttributes: attrs)
+
+			let arrowX = direction == .toPock ? textRect.minX - 5 : textRect.maxX + 5
+			let centerY = capsule.midY
+			let path = NSBezierPath()
+			path.move(to: NSPoint(x: arrowX - 2 * directionMultiplier, y: centerY + 3))
+			path.line(to: NSPoint(x: arrowX + 2 * directionMultiplier, y: centerY))
+			path.line(to: NSPoint(x: arrowX - 2 * directionMultiplier, y: centerY - 3))
+			path.lineCapStyle = .round
+			path.lineJoinStyle = .round
+			path.lineWidth = 1.4
+			NSColor.controlAccentColor.setStroke()
+			path.stroke()
+			return
+		}
+
 		let dotCenter = capsule.midX - 4 * directionMultiplier
 		NSColor.controlAccentColor.setFill()
 		NSBezierPath(ovalIn: NSRect(x: dotCenter - 2, y: capsule.midY - 2, width: 4, height: 4)).fill()

@@ -50,7 +50,7 @@ internal class AppController: NSResponder {
 	private let nativeReturnHandleItemIdentifier = NSTouchBarItem.Identifier("io.github.pock.native-touchbar-return")
 	private var nativeReturnHandleItem: NSCustomTouchBarItem?
 	private var shouldRestoreTouchBarAfterUnlock = false
-	private var isShowingNativeTouchBar = false
+	internal private(set) var isShowingNativeTouchBar = false
 	private var isPockSuspendedForNativeTouchBar = false
 	private var lastTouchBarSwapTime: TimeInterval = 0
 	
@@ -135,6 +135,7 @@ internal class AppController: NSResponder {
                   self.pockTouchBarController?.isVisible == true else {
                 return
             }
+            Roger.info("[AppController] scheduleTouchBarRestore restoring presentation")
             self.isShowingNativeTouchBar = false
 			self.isPockSuspendedForNativeTouchBar = false
             self.setNativeReturnHandleVisible(false)
@@ -222,6 +223,7 @@ internal class AppController: NSResponder {
 		guard pockTouchBarController == nil, navigationController == nil else {
 			return
 		}
+		Roger.info("[AppController] prepareTouchBar creating PockTouchBarController")
 		isShowingNativeTouchBar = false
 		isPockSuspendedForNativeTouchBar = false
 		setNativeReturnHandleVisible(false)
@@ -245,8 +247,11 @@ internal class AppController: NSResponder {
 		}
 		let item = NSCustomTouchBarItem(identifier: nativeReturnHandleItemIdentifier)
 		item.view = TouchBarSwapHandleView(
-			width: 34,
+			width: 46,
 			direction: .toPock,
+			displayText: "Pock",
+			label: "Show pock-live",
+			usesDirectTouchGesture: false,
 			target: self,
 			action: #selector(showPockFromNativeHandle)
 		)
@@ -256,7 +261,9 @@ internal class AppController: NSResponder {
 	}
 
 	internal func refreshNativeTouchBarSwitch() {
-		setNativeReturnHandleVisible(shouldShowNativeReturnHandle)
+		let visible = shouldShowNativeReturnHandle
+		Roger.info("[AppController] refreshNativeTouchBarSwitch visible=\(visible) mode=\(TouchBarHelper.currentPresentationMode.rawValue)")
+		setNativeReturnHandleVisible(visible)
 	}
 
 	private func refreshNativeTouchBarSwitchRepeatedly() {
@@ -269,6 +276,7 @@ internal class AppController: NSResponder {
 
 	/// Dismiss
 	internal func tearDownTouchBar() {
+		Roger.info("[AppController] tearDownTouchBar (wasVisible=\(isVisible), wasNative=\(isShowingNativeTouchBar))")
 		touchBarRestoreScheduler.cancel()
 		nextMeetingReminder.dismiss()
 		setNativeReturnHandleVisible(false)
@@ -353,7 +361,7 @@ internal class AppController: NSResponder {
 			return
 		}
 		if isVisible {
-			NSLog("[TouchBarSwap]: Handle tapped; showing native Touch Bar.")
+			Roger.info("[TouchBarSwap]: Handle tapped; showing native Touch Bar.")
 			showNativeTouchBar()
 		}
 	}
@@ -362,7 +370,7 @@ internal class AppController: NSResponder {
 		guard isLocked == false, acceptTouchBarSwapRequest() else {
 			return
 		}
-		NSLog("[TouchBarSwap]: Native handle tapped; showing Pock.")
+		Roger.info("[TouchBarSwap]: Native handle tapped; showing Pock.")
 		showPockTouchBar()
 	}
 
@@ -371,6 +379,7 @@ internal class AppController: NSResponder {
 			shouldRestoreTouchBarAfterUnlock = true
 			return
 		}
+		Roger.info("[AppController] showPockTouchBar (suspended=\(isPockSuspendedForNativeTouchBar), isVisible=\(isVisible), wasNative=\(isShowingNativeTouchBar))")
 		nextMeetingReminder.dismiss()
 		isShowingNativeTouchBar = false
 		setNativeReturnHandleVisible(false)
@@ -397,8 +406,16 @@ internal class AppController: NSResponder {
 		guard isLocked == false else {
 			return
 		}
+		Roger.info("[AppController] showNativeTouchBar (alreadyNative=\(isShowingNativeTouchBar), isVisible=\(isVisible))")
 		nextMeetingReminder.dismiss()
-		let nativePresentationMode = Preferences[.userDefinedPresentationMode] as PresentationMode
+		let savedMode = Preferences[.userDefinedPresentationMode] as PresentationMode
+		let nativePresentationMode: PresentationMode = {
+			if (Preferences[.nativeTouchBarToggleEnabled] as Bool), !savedMode.hasControlStrip {
+				return .appWithControlStrip
+			}
+			return savedMode
+		}()
+		Roger.info("[AppController] showNativeTouchBar targetMode=\(nativePresentationMode.rawValue) savedMode=\(savedMode.rawValue)")
 		guard isShowingNativeTouchBar == false else {
 			TouchBarHelper.setPresentationMode(to: nativePresentationMode)
 			refreshNativeTouchBarSwitchRepeatedly()
