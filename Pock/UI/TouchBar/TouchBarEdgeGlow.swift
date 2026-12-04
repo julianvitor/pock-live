@@ -832,6 +832,10 @@ internal final class TouchBarEdgeGlowController {
 		if isOnekoEnabled {
 			let cat = onekoView ?? TouchBarOnekoView(frame: containerView.bounds)
 			onekoView = cat
+			cat.restingPositionsProvider = { [weak self, weak cat] in
+				guard let self = self, let cat = cat else { return [] }
+				return self.collectOnekoRestingPositionsX(in: cat)
+			}
 			placeSubview(cat, in: containerView, positionedAbove: stackView)
 			updateOnekoPauseState()
 		}
@@ -885,6 +889,57 @@ internal final class TouchBarEdgeGlowController {
 		let color = Preferences.edgeGlowColor
 		glowView?.configure(style: style, color: color)
 		idleView?.configure(style: style, color: color)
+	}
+
+	private func collectOnekoRestingPositionsX(in catView: NSView) -> [CGFloat] {
+		guard catView.bounds.width > 20,
+			  let hostView = hostTouchBarView ?? resolveHostTouchBarView(),
+			  let stackView = findTouchBarItemStackView(in: findFunctionRowBackgroundView(in: hostView) ?? hostView) else {
+			return []
+		}
+		var occupied: [(minX: CGFloat, maxX: CGFloat)] = []
+		for item in stackView.arrangedSubviews where !item.isHidden && item.bounds.width > 2 {
+			let itemRect = catView.convert(item.bounds, from: item)
+			guard itemRect.maxX > 0, itemRect.minX < catView.bounds.width else { continue }
+			if let collection = item.recursiveSubviews.compactMap({ $0 as? NSCollectionView }).first {
+				let cellBoxes: [(minX: CGFloat, maxX: CGFloat)] = collection.visibleItems().compactMap { cell in
+					let view = cell.view
+					guard !view.isHidden, view.bounds.width > 2 else { return nil }
+					let rect = catView.convert(view.bounds, from: view)
+					let left = max(itemRect.minX, rect.minX)
+					let right = min(itemRect.maxX, rect.maxX)
+					return right - left > 4 ? (left, right) : nil
+				}
+				if !cellBoxes.isEmpty {
+					occupied.append(contentsOf: cellBoxes)
+					continue
+				}
+			}
+			occupied.append((max(0, itemRect.minX), min(catView.bounds.width, itemRect.maxX)))
+		}
+		occupied.sort { $0.minX < $1.minX }
+		guard !occupied.isEmpty else { return [] }
+
+		var anchors: [CGFloat] = []
+		if occupied[0].minX >= 6 {
+			anchors.append(max(6, occupied[0].minX - 5))
+		}
+		for idx in 0..<(occupied.count - 1) {
+			let left = occupied[idx].maxX
+			let right = occupied[idx + 1].minX
+			let gap = right - left
+			if gap >= 16 {
+				anchors.append(left + 6)
+				anchors.append((left + right) * 0.5)
+				anchors.append(right - 6)
+			} else if gap >= -3 {
+				anchors.append((left + right) * 0.5)
+			}
+		}
+		if let last = occupied.last, catView.bounds.width - last.maxX >= 6 {
+			anchors.append(min(catView.bounds.width - 6, last.maxX + 5))
+		}
+		return anchors
 	}
 
 	private func findFunctionRowBackgroundView(in root: NSView) -> NSView? {

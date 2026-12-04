@@ -26,7 +26,7 @@ internal class PockTouchBarController: PKTouchBarMouseController {
 		let builtIns = [
 			(identifier: activityIdentifier, name: "AI Activity".localized, symbol: "sparkles"),
 			(identifier: AWSStatusView.itemIdentifier, name: "AWS Status".localized, symbol: "cloud"),
-			(identifier: AudioOutputTouchBarItem.itemIdentifier, name: AudioOutputTouchBarItem.name, symbol: "speaker.wave.2"),
+			(identifier: AudioOutputTouchBarItem.itemIdentifier, name: AudioOutputTouchBarItem.name, symbol: "cable.connector"),
 			(identifier: StatusTouchBarItem.itemIdentifier, name: StatusTouchBarItem.name, symbol: "gauge"),
 			(identifier: WeatherTouchBarItem.itemIdentifier, name: "Weather".localized, symbol: "cloud.sun")
 		]
@@ -52,10 +52,12 @@ internal class PockTouchBarController: PKTouchBarMouseController {
 	private var mouseMoveThrottler = MouseMoveThrottler(maximumFrequency: 30, locationTolerance: 0.75)
 	private var activityView: AgentActivityView?
 	private var awsStatusView: AWSStatusView?
-	private enum Panel { case activity, audio }
+	private enum Panel { case activity, audio, systemMonitor }
 	private var panel: Panel?
 	private var audioReturnPanel: Panel?
+	private var systemMonitorReturnPanel: Panel?
 	private lazy var audioPanel = AudioOutputPanel { [weak self] in self?.returnFromAudioOutput() }
+	private lazy var systemMonitorPanel = SystemMonitorPanel { [weak self] in self?.returnFromSystemMonitor() }
 
 	private var currentItems: [NSTouchBarItem.Identifier] {
 		return touchBar?.itemIdentifiers ?? []
@@ -105,7 +107,7 @@ internal class PockTouchBarController: PKTouchBarMouseController {
 	private var activeItemIdentifiers: [NSTouchBarItem.Identifier] {
 		switch panel {
 		case .activity: return secondaryItemIdentifiers
-		case .audio: return []
+		case .audio, .systemMonitor: return []
 		case nil: return preferredItemIdentifiers
 		}
 	}
@@ -113,6 +115,7 @@ internal class PockTouchBarController: PKTouchBarMouseController {
 	private var displayedItemIdentifiers: [NSTouchBarItem.Identifier] {
 		switch panel {
 		case .audio: return AudioOutputPanel.itemIdentifiers
+		case .systemMonitor: return SystemMonitorPanel.itemIdentifiers
 		case nil: return preferredItemIdentifiers
 		case .activity:
 			var identifiers = secondaryItemIdentifiers
@@ -147,6 +150,8 @@ internal class PockTouchBarController: PKTouchBarMouseController {
 		super.didLoad()
 		NotificationCenter.default.addObserver(self, selector: #selector(reloadAWSStatusWidget),
 			name: AWSStatusConfiguration.didChange, object: nil)
+		NotificationCenter.default.addObserver(self, selector: #selector(showSystemMonitor),
+			name: SystemMonitorPanel.openNotification, object: nil)
 		Roger.debug("[PockTouchBarController] Loaded.")
 	}
 
@@ -272,7 +277,9 @@ internal class PockTouchBarController: PKTouchBarMouseController {
 	override func makeTouchBar() -> NSTouchBar? {
 		let touchBar = NSTouchBar()
 		touchBar.delegate = self
-		touchBar.templateItems = makeSecondaryNavigationItems().union(audioPanel.templateItems)
+		touchBar.templateItems = makeSecondaryNavigationItems()
+			.union(audioPanel.templateItems)
+			.union(systemMonitorPanel.templateItems)
 		// The separate customization palette saves its layout in Preferences.
 		touchBar.defaultItemIdentifiers = displayedItemIdentifiers
 		for key in widgets.keys {
@@ -368,8 +375,10 @@ internal class PockTouchBarController: PKTouchBarMouseController {
 
 	private func resetPanel() {
 		if panel == .audio { audioPanel.stop() }
+		if panel == .systemMonitor { systemMonitorPanel.stop() }
 		panel = nil
 		audioReturnPanel = nil
+		systemMonitorReturnPanel = nil
 	}
 
 	@objc internal func showAgentActivity() {
@@ -397,6 +406,17 @@ internal class PockTouchBarController: PKTouchBarMouseController {
 		showPanel(audioReturnPanel)
 	}
 
+	@objc internal func showSystemMonitor() {
+		guard panel != .systemMonitor else { return }
+		systemMonitorReturnPanel = panel
+		showPanel(.systemMonitor)
+	}
+
+	private func returnFromSystemMonitor() {
+		guard panel == .systemMonitor else { return }
+		showPanel(systemMonitorReturnPanel)
+	}
+
 	private func showPanel(_ nextPanel: Panel?) {
 		guard isVisible, !AppController.shared.isLocked, panel != nextPanel else { return }
 		Roger.info("[PockTouchBarController] showPanel \(String(describing: panel)) -> \(String(describing: nextPanel))")
@@ -407,8 +427,13 @@ internal class PockTouchBarController: PKTouchBarMouseController {
 			audioPanel.stop()
 			audioReturnPanel = nil
 		}
+		if panel == .systemMonitor {
+			systemMonitorPanel.stop()
+			systemMonitorReturnPanel = nil
+		}
 		panel = nextPanel
 		if nextPanel == .audio { audioPanel.start() }
+		if nextPanel == .systemMonitor { systemMonitorPanel.start() }
 		// Changing the modal bar for every menu leaves a gap while TouchBarServer updates its surfaces.
 		updateDisplayedItems()
 		attachEdgeGlow()
@@ -503,7 +528,7 @@ internal class PockTouchBarController: PKTouchBarMouseController {
 
 	private func refreshScreenEdgeAfterPresentation() {
 		async(after: 0.05) { [weak self] in
-			guard let self = self, self.isVisible, self.panel != .audio else { return }
+			guard let self = self, self.isVisible, self.panel != .audio, self.panel != .systemMonitor else { return }
 			self.reloadScreenEdgeController()
 		}
 	}
@@ -546,7 +571,7 @@ internal class PockTouchBarController: PKTouchBarMouseController {
 	
 	// MARK: Mouse Overrides
 	override func reloadScreenEdgeController() {
-		if panel != .audio, Preferences[.mouseSupportEnabled], let parentView = parentView {
+		if panel != .audio, panel != .systemMonitor, Preferences[.mouseSupportEnabled], let parentView = parentView {
 			let color: NSColor = Preferences[.showTrackingArea] ? .systemBlue : .clear
 			self.edgeController = PKScreenEdgeController(mouseDelegate: self, parentView: parentView, barColor: color)
 		} else {

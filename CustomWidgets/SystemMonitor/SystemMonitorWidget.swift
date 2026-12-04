@@ -140,7 +140,7 @@ private final class SystemStatsSampler {
 }
 
 private final class CPUSparklineView: NSView {
-	private static let maxSamples = 10
+	private static let maxSamples = 8
 	private var samples: [Double] = Array(repeating: 0, count: maxSamples)
 	private var barLayers: [CALayer] = []
 
@@ -149,7 +149,7 @@ private final class CPUSparklineView: NSView {
 		wantsLayer = true
 		for _ in 0..<Self.maxSamples {
 			let bar = CALayer()
-			bar.cornerRadius = 0.6
+			bar.cornerRadius = 0.5
 			layer?.addSublayer(bar)
 			barLayers.append(bar)
 		}
@@ -171,10 +171,10 @@ private final class CPUSparklineView: NSView {
 	}
 
 	private func redrawBars() {
-		let barWidth: CGFloat = 1.6
+		let barWidth: CGFloat = 1.4
 		let spacing: CGFloat = 0.8
-		let maxHeight = max(6, bounds.height - 6)
-		let baseY: CGFloat = 3
+		let maxHeight = max(6, bounds.height - 8)
+		let baseY: CGFloat = 4
 
 		CATransaction.begin()
 		CATransaction.setDisableActions(true)
@@ -208,13 +208,13 @@ private final class SystemMonitorTouchBarView: NSView {
 
 	private let bgLayer = CALayer()
 	private let thermalDot = CALayer()
-	private let sparklineView = CPUSparklineView(frame: NSRect(x: 0, y: 0, width: 24, height: 24))
+	private let sparklineView = CPUSparklineView(frame: NSRect(x: 0, y: 0, width: 17, height: 24))
 	private let primaryLabel = NSTextField(labelWithString: "CPU 0%")
-	private let secondaryLabel = NSTextField(labelWithString: "RAM 0G")
+	private let secondaryLabel = NSTextField(labelWithString: "RAM 0%")
 	private let openMonitorButton = NSButton()
 
 	override var intrinsicContentSize: NSSize {
-		return NSSize(width: 112, height: 30)
+		return NSSize(width: 88, height: 30)
 	}
 
 	override init(frame frameRect: NSRect) {
@@ -234,8 +234,8 @@ private final class SystemMonitorTouchBarView: NSView {
 	override func layout() {
 		super.layout()
 		bgLayer.frame = bounds.insetBy(dx: 1, dy: 2)
-		thermalDot.frame = CGRect(x: 5, y: (bgLayer.bounds.height - 5) * 0.5, width: 5, height: 5)
-		openMonitorButton.frame = NSRect(x: bounds.width - 17, y: 2, width: 15, height: 26)
+		thermalDot.frame = CGRect(x: 4, y: (bgLayer.bounds.height - 4.5) * 0.5, width: 4.5, height: 4.5)
+		openMonitorButton.frame = NSRect(x: bounds.width - 14, y: 7, width: 12, height: 16)
 	}
 
 	func startMonitoring() {
@@ -265,17 +265,17 @@ private final class SystemMonitorTouchBarView: NSView {
 		bgLayer.borderColor = NSColor.white.withAlphaComponent(0.14).cgColor
 		layer?.addSublayer(bgLayer)
 
-		thermalDot.cornerRadius = 2.5
+		thermalDot.cornerRadius = 2.25
 		thermalDot.backgroundColor = NSColor.systemGreen.cgColor
 		bgLayer.addSublayer(thermalDot)
 
 		sparklineView.translatesAutoresizingMaskIntoConstraints = false
 
-		primaryLabel.font = NSFont.monospacedDigitSystemFont(ofSize: 9.0, weight: .semibold)
+		primaryLabel.font = NSFont.monospacedDigitSystemFont(ofSize: 8.5, weight: .semibold)
 		primaryLabel.textColor = .white
 		primaryLabel.translatesAutoresizingMaskIntoConstraints = false
 
-		secondaryLabel.font = NSFont.monospacedDigitSystemFont(ofSize: 8.5, weight: .regular)
+		secondaryLabel.font = NSFont.monospacedDigitSystemFont(ofSize: 8.0, weight: .regular)
 		secondaryLabel.textColor = NSColor.white.withAlphaComponent(0.75)
 		secondaryLabel.translatesAutoresizingMaskIntoConstraints = false
 
@@ -291,42 +291,38 @@ private final class SystemMonitorTouchBarView: NSView {
 		openMonitorButton.isBordered = false
 		openMonitorButton.bezelStyle = .regularSquare
 		openMonitorButton.title = ""
+		openMonitorButton.imageScaling = .scaleProportionallyDown
 		if #available(macOS 11.0, *) {
-			openMonitorButton.image = NSImage(systemSymbolName: "waveform.path.ecg", accessibilityDescription: "Activity Monitor")
+			let config = NSImage.SymbolConfiguration(pointSize: 9, weight: .medium)
+			openMonitorButton.image = NSImage(systemSymbolName: "waveform.path.ecg", accessibilityDescription: "Activity Monitor")?.withSymbolConfiguration(config)
 		}
-		openMonitorButton.contentTintColor = NSColor.white.withAlphaComponent(0.68)
+		openMonitorButton.contentTintColor = NSColor.white.withAlphaComponent(0.62)
 		openMonitorButton.target = self
-		openMonitorButton.action = #selector(openActivityMonitor)
-		let btnDirect = NSClickGestureRecognizer(target: self, action: #selector(openActivityMonitor))
+		openMonitorButton.action = #selector(openDetailsPanel)
+		let btnDirect = NSClickGestureRecognizer(target: self, action: #selector(openDetailsPanel))
 		btnDirect.allowedTouchTypes = .direct
 		openMonitorButton.addGestureRecognizer(btnDirect)
 		addSubview(openMonitorButton)
 
 		NSLayoutConstraint.activate([
-			sparklineView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 13),
+			sparklineView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 11),
 			sparklineView.centerYAnchor.constraint(equalTo: centerYAnchor),
-			sparklineView.widthAnchor.constraint(equalToConstant: 24),
+			sparklineView.widthAnchor.constraint(equalToConstant: 17),
 			sparklineView.heightAnchor.constraint(equalToConstant: 24),
 
-			textStack.leadingAnchor.constraint(equalTo: sparklineView.trailingAnchor, constant: 4),
-			textStack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -17),
+			textStack.leadingAnchor.constraint(equalTo: sparklineView.trailingAnchor, constant: 3),
+			textStack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -14),
 			textStack.centerYAnchor.constraint(equalTo: centerYAnchor)
 		])
 
-		let directTap = NSClickGestureRecognizer(target: self, action: #selector(toggleDisplayMode))
+		let directTap = NSClickGestureRecognizer(target: self, action: #selector(openDetailsPanel))
 		directTap.allowedTouchTypes = .direct
 		addGestureRecognizer(directTap)
-		addGestureRecognizer(NSClickGestureRecognizer(target: self, action: #selector(toggleDisplayMode)))
+		addGestureRecognizer(NSClickGestureRecognizer(target: self, action: #selector(openDetailsPanel)))
 	}
 
-	@objc private func toggleDisplayMode() {
-		showNetworkMode.toggle()
-		poll()
-	}
-
-	@objc private func openActivityMonitor() {
-		let url = URL(fileURLWithPath: "/System/Applications/Utilities/Activity Monitor.app")
-		NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+	@objc private func openDetailsPanel() {
+		NotificationCenter.default.post(name: Notification.Name("io.github.pock-live.openSystemMonitorPanel"), object: nil)
 	}
 
 	private func poll() {
@@ -372,7 +368,7 @@ public class SystemMonitorWidget: NSObject, PKWidget {
 
 	public required override init() {
 		super.init()
-		let contentView = SystemMonitorTouchBarView(frame: NSRect(x: 0, y: 0, width: 112, height: 30))
+		let contentView = SystemMonitorTouchBarView(frame: NSRect(x: 0, y: 0, width: 88, height: 30))
 		self.monitorView = contentView
 		self.view = contentView
 	}

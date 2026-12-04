@@ -203,6 +203,8 @@ private enum OnekoSpriteAtlas {
 }
 
 internal final class TouchBarOnekoView: NSView {
+	internal var restingPositionsProvider: (() -> [CGFloat])?
+
 	private enum BehaviorState {
 		case idle
 		case alert
@@ -280,7 +282,7 @@ internal final class TouchBarOnekoView: NSView {
 		guard bounds.width > Self.catSize.width, bounds.height >= Self.catSize.height else { return }
 		initializePositionIfNeeded()
 
-		let clampedTarget = clampedCenter(point)
+		let clampedTarget = CGPoint(x: resolveRestingX(near: point.x), y: bottomEdgeCenterY)
 		targetCenter = clampedTarget
 		isChasingTouch = true
 
@@ -288,7 +290,7 @@ internal final class TouchBarOnekoView: NSView {
 			facingRight = clampedTarget.x >= catCenter.x
 		}
 
-		let distance = hypot(clampedTarget.x - catCenter.x, clampedTarget.y - catCenter.y)
+		let distance = abs(clampedTarget.x - catCenter.x)
 		guard distance > Self.arrivalThreshold else { return }
 
 		idleTicks = 0
@@ -323,12 +325,17 @@ internal final class TouchBarOnekoView: NSView {
 		rootLayer.addSublayer(spriteLayer)
 	}
 
+	private var bottomEdgeCenterY: CGFloat {
+		return min(max(Self.catSize.height * 0.5 + 0.5, 0), max(Self.catSize.height * 0.5, bounds.height - Self.catSize.height * 0.5))
+	}
+
 	private func initializePositionIfNeeded() {
 		guard !hasInitializedPosition, bounds.width > Self.catSize.width, bounds.height >= Self.catSize.height else {
 			return
 		}
 		hasInitializedPosition = true
-		let start = clampedCenter(CGPoint(x: bounds.width * 0.25, y: bounds.midY))
+		let initialX = resolveRestingX(near: bounds.width * 0.25)
+		let start = clampedCenter(CGPoint(x: initialX, y: bottomEdgeCenterY))
 		catCenter = start
 		targetCenter = start
 		renderCurrentFrame(disableActions: true)
@@ -401,14 +408,18 @@ internal final class TouchBarOnekoView: NSView {
 	}
 
 	private func pickAutonomousDestination() {
-		let minX = Self.catSize.width * 0.5 + 8
-		let maxX = max(minX + 1, bounds.width - Self.catSize.width * 0.5 - 8)
-		let minY = Self.catSize.height * 0.5 + 2
-		let maxY = max(minY + 1, bounds.height - Self.catSize.height * 0.5 - 2)
+		let resting = validRestingPositionsX()
+		let farResting = resting.filter { abs($0 - catCenter.x) > 12 }
+		let chosenX: CGFloat
+		if let picked = (farResting.isEmpty ? resting : farResting).randomElement() {
+			chosenX = picked
+		} else {
+			let minX = Self.catSize.width * 0.5 + 6
+			let maxX = max(minX + 1, bounds.width - Self.catSize.width * 0.5 - 6)
+			chosenX = CGFloat.random(in: minX...maxX)
+		}
 
-		let randomX = CGFloat.random(in: minX...maxX)
-		let randomY = CGFloat.random(in: minY...maxY)
-		targetCenter = CGPoint(x: randomX, y: randomY)
+		targetCenter = CGPoint(x: clampX(chosenX), y: bottomEdgeCenterY)
 		isChasingTouch = false
 		facingRight = targetCenter.x >= catCenter.x
 		behaviorState = .moving
@@ -416,11 +427,11 @@ internal final class TouchBarOnekoView: NSView {
 
 	private func advanceTowardTarget() {
 		let dx = targetCenter.x - catCenter.x
-		let dy = targetCenter.y - catCenter.y
-		let distance = hypot(dx, dy)
+		let distance = abs(dx)
 
 		if distance <= Self.arrivalThreshold {
-			catCenter = clampedCenter(targetCenter)
+			let settledX = resolveRestingX(near: targetCenter.x)
+			catCenter = clampedCenter(CGPoint(x: abs(settledX - catCenter.x) <= 10 ? settledX : targetCenter.x, y: bottomEdgeCenterY))
 			isChasingTouch = false
 			behaviorState = .idle
 			idleTicks = 0
@@ -434,22 +445,32 @@ internal final class TouchBarOnekoView: NSView {
 
 		let speed = isChasingTouch ? Self.chaseSpeed : Self.wanderSpeed
 		let step = min(speed, distance)
-		let nx = catCenter.x + (dx / distance) * step
-		let ny = catCenter.y + (dy / distance) * step
-		catCenter = clampedCenter(CGPoint(x: nx, y: ny))
+		let nx = catCenter.x + (dx >= 0 ? step : -step)
+		catCenter = clampedCenter(CGPoint(x: nx, y: bottomEdgeCenterY))
+	}
+
+	private func validRestingPositionsX() -> [CGFloat] {
+		return (restingPositionsProvider?() ?? []).map { clampX($0) }
+	}
+
+	private func resolveRestingX(near desiredX: CGFloat) -> CGFloat {
+		let clamped = clampX(desiredX)
+		let candidates = validRestingPositionsX()
+		guard let nearest = candidates.min(by: { abs($0 - clamped) < abs($1 - clamped) }) else {
+			return clamped
+		}
+		return nearest
+	}
+
+	private func clampX(_ x: CGFloat) -> CGFloat {
+		let halfW = Self.catSize.width * 0.5
+		let minX = halfW + 4
+		let maxX = max(minX, bounds.width - halfW - 4)
+		return min(max(x, minX), maxX)
 	}
 
 	private func clampedCenter(_ point: CGPoint) -> CGPoint {
-		let halfW = Self.catSize.width * 0.5
-		let halfH = Self.catSize.height * 0.5
-		let minX = halfW + 4
-		let maxX = max(minX, bounds.width - halfW - 4)
-		let minY = halfH + 2
-		let maxY = max(minY, bounds.height - halfH - 2)
-		return CGPoint(
-			x: min(max(point.x, minX), maxX),
-			y: min(max(point.y, minY), maxY)
-		)
+		return CGPoint(x: clampX(point.x), y: bottomEdgeCenterY)
 	}
 
 	private func renderCurrentFrame(disableActions: Bool) {

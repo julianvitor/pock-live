@@ -59,6 +59,7 @@
 		34564E0625F984850093E5E0 /* FileManager+Extensions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34564E0525F984850093E5E0 /* FileManager+Extensions.swift */; };
 		34564E0825F98FD50093E5E0 /* PKWidgetTouchBarItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34564E0725F98FD50093E5E0 /* PKWidgetTouchBarItem.swift */; };
 		34564E0B25F990060093E5E0 /* PKWidgetViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34564E0A25F990060093E5E0 /* PKWidgetViewController.swift */; };
+		B89A3F4C2F01111700000013 /* ControlCentreHardwareControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = B89A3F4C2F01111700000014 /* ControlCentreHardwareControl.swift */; };
 		34A1A4AD25FBDAA20086500F /* Localisations.strings in Resources */ = {isa = PBXBuildFile; fileRef = 34A1A4AF25FBDAA20086500F /* Localisations.strings */; };
 		34E393E026186F3000E0B556 /* NSMenuHeader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34E393DF26186F3000E0B556 /* NSMenuHeader.swift */; };
 		34E393E4261871F400E0B556 /* NSMenuHeader.xib in Resources */ = {isa = PBXBuildFile; fileRef = 34E393E326186F5400E0B556 /* NSMenuHeader.xib */; };
@@ -86,6 +87,7 @@
 		A774B2F51D1A000100000006 /* NextMeetingReminder.swift in Sources */ = {isa = PBXBuildFile; fileRef = A774B2F51D1A000100000016 /* NextMeetingReminder.swift */; };
 		A774B2F51D1A000100000007 /* AudioOutputService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A774B2F51D1A000100000017 /* AudioOutputService.swift */; };
 		A774B2F51D1A000100000008 /* AudioOutputTouchBarItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = A774B2F51D1A000100000018 /* AudioOutputTouchBarItem.swift */; };
+		B89A3F4C2F01111700000011 /* SystemMonitorPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B89A3F4C2F01111700000012 /* SystemMonitorPanel.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -190,6 +192,7 @@
 		34564E0525F984850093E5E0 /* FileManager+Extensions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FileManager+Extensions.swift"; sourceTree = "<group>"; };
 		34564E0725F98FD50093E5E0 /* PKWidgetTouchBarItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PKWidgetTouchBarItem.swift; sourceTree = "<group>"; };
 		34564E0A25F990060093E5E0 /* PKWidgetViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PKWidgetViewController.swift; sourceTree = "<group>"; };
+		B89A3F4C2F01111700000014 /* ControlCentreHardwareControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlCentreHardwareControl.swift; sourceTree = "<group>"; };
 		3457D7DF264FCB2E00C4D2D6 /* QLPockWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = QLPockWidget.entitlements; sourceTree = "<group>"; };
 		346595872792E0830011E213 /* Relaunch.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Relaunch.entitlements; sourceTree = "<group>"; };
 		3469C30926B2B245005D3A3D /* de */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = de; path = de.lproj/Localisations.strings; sourceTree = "<group>"; };
@@ -224,6 +227,7 @@
 		A774B2F51D1A000100000016 /* NextMeetingReminder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NextMeetingReminder.swift; sourceTree = "<group>"; };
 		A774B2F51D1A000100000017 /* AudioOutputService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioOutputService.swift; sourceTree = "<group>"; };
 		A774B2F51D1A000100000018 /* AudioOutputTouchBarItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioOutputTouchBarItem.swift; sourceTree = "<group>"; };
+		B89A3F4C2F01111700000012 /* SystemMonitorPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SystemMonitorPanel.swift; path = SystemMonitor/SystemMonitorPanel.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -618,6 +622,7 @@
 				A774B2F51D1A000100000021 /* Weather */,
 				A774B2F51D1A000100000022 /* NextMeeting */,
 				A774B2F51D1A000100000023 /* AudioOutput */,
+				B89A3F4C2F01111700000012 /* SystemMonitorPanel.swift */,
 				34564E0125F983640093E5E0 /* WidgetsLoader.swift */,
 				34291B7026408E1D00768B08 /* WidgetsInstaller.swift */,
 				34564E0925F98FD80093E5E0 /* Models */,
@@ -629,6 +634,7 @@
 			isa = PBXGroup;
 			children = (
 				34564E0A25F990060093E5E0 /* PKWidgetViewController.swift */,
+				B89A3F4C2F01111700000014 /* ControlCentreHardwareControl.swift */,
 				34564E0725F98FD50093E5E0 /* PKWidgetTouchBarItem.swift */,
 				34291B53263C778E00768B08 /* PKWidgetInfo.swift */,
 			);
@@ -940,6 +946,7 @@
 				34291B64263EDAD500768B08 /* Preferences.swift in Sources */,
 				34291B852643562900768B08 /* Errors.swift in Sources */,
 				34564E0B25F990060093E5E0 /* PKWidgetViewController.swift in Sources */,
+				B89A3F4C2F01111700000013 /* ControlCentreHardwareControl.swift in Sources */,
 				34564DBC25F81E520093E5E0 /* AppDelegate.swift in Sources */,
 				34564E0225F983640093E5E0 /* WidgetsLoader.swift in Sources */,
 				34291B98264BDBA800768B08 /* LoginServiceKit.m in Sources */,
@@ -967,6 +974,7 @@
 				A774B2F51D1A000100000006 /* NextMeetingReminder.swift in Sources */,
 				A774B2F51D1A000100000008 /* AudioOutputTouchBarItem.swift in Sources */,
 				A774B2F51D1A000100000007 /* AudioOutputService.swift in Sources */,
+				B89A3F4C2F01111700000011 /* SystemMonitorPanel.swift in Sources */,
 				34564E0825F98FD50093E5E0 /* PKWidgetTouchBarItem.swift in Sources */,
 				340D5BAF2687A474001D73F8 /* NSFilterTextField.swift in Sources */,
 				34564DE725F836530093E5E0 /* AppController.swift in Sources */,

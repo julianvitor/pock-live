@@ -7,7 +7,7 @@ internal enum AudioOutputTouchBarItem {
 	static func make(target: AnyObject, action: Selector) -> NSTouchBarItem {
 		let item = NSCustomTouchBarItem(identifier: itemIdentifier)
 		let button = AudioOutputButton(width: 40, target: target, action: action)
-		button.setIcon("speaker.wave.2", fallback: NSImage.touchBarAudioOutputVolumeHighTemplateName, label: name)
+		button.setIcon("cable.connector", fallback: NSImage.touchBarAudioOutputVolumeHighTemplateName, label: name)
 		item.view = button
 		item.customizationLabel = name
 		return item

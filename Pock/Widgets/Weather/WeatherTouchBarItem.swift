@@ -300,14 +300,14 @@ private struct WeatherDetail: Equatable {
 }
 
 private final class WeatherBadgeButton: NSButton {
-	private let cityFont = NSFont.systemFont(ofSize: 10, weight: .semibold)
-	private let readingFont = NSFont.monospacedDigitSystemFont(ofSize: 10.5, weight: .semibold)
-	private let compactReadingFont = NSFont.monospacedDigitSystemFont(ofSize: 9, weight: .semibold)
-	private let detailFont = NSFont.systemFont(ofSize: 9, weight: .medium)
-	private let cityStart: CGFloat = 35
+	private let cityFont = NSFont.systemFont(ofSize: 9.5, weight: .semibold)
+	private let readingFont = NSFont.monospacedDigitSystemFont(ofSize: 9.5, weight: .semibold)
+	private let compactReadingFont = NSFont.monospacedDigitSystemFont(ofSize: 8.5, weight: .semibold)
+	private let detailFont = NSFont.systemFont(ofSize: 8.5, weight: .medium)
+	private let cityStart: CGFloat = 29
 	private let readingInset: CGFloat = 2
 	private var readingWidth: CGFloat { return cityStart - readingInset }
-	private let rightInset: CGFloat = 6
+	private let rightInset: CGFloat = 4
 	private var city = ""
 	private var reading = ""
 	private var usesCompactReadingFont = false
@@ -327,7 +327,7 @@ private final class WeatherBadgeButton: NSButton {
 	private var readingColor = NSColor.white
 
 	init(target: AnyObject? = nil, action: Selector? = nil) {
-		super.init(frame: NSRect(x: 0, y: 0, width: 104, height: 30))
+		super.init(frame: NSRect(x: 0, y: 0, width: 76, height: 30))
 		self.target = target
 		self.action = action
 		title = ""
@@ -346,7 +346,7 @@ private final class WeatherBadgeButton: NSButton {
 	override var isFlipped: Bool { return true }
 
 	override var intrinsicContentSize: NSSize {
-		return NSSize(width: 104, height: 30)
+		return NSSize(width: 76, height: 30)
 	}
 
 	func update(city: String, reading: String, observation: WeatherObservation? = nil, details: [WeatherDetail] = []) {
@@ -487,7 +487,7 @@ private final class WeatherBadgeButton: NSButton {
 	}
 
 	private func drawReading() {
-		let iconRect = NSRect(x: 10, y: 2, width: 13, height: 13)
+		let iconRect = NSRect(x: 8, y: 2, width: 12, height: 12)
 		if let icon = icon {
 			icon.draw(in: iconRect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
 		} else {

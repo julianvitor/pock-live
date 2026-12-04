@@ -13,6 +13,8 @@ internal class PKWidgetViewController: NSViewController {
 	/// Data
 	private weak var widgetItem: PKWidgetTouchBarItem!
 	private var widgetIdentifier: String!
+	private weak var originalControlCentreTarget: AnyObject?
+	private var originalControlCentreAction: Selector?
 	
 	/// Initialiser
 	convenience init(item: PKWidgetTouchBarItem) {
@@ -41,6 +43,37 @@ internal class PKWidgetViewController: NSViewController {
 					self?.attachStatusTapRecognizersIfNeeded()
 				}
 			}
+		} else if widgetIdentifier == "com.pigigaldi.pock.ControlCentre" {
+			[0.0, 0.15, 0.5].forEach { delay in
+				async(after: delay) { [weak self] in
+					self?.attachControlCentreInterceptorIfNeeded()
+				}
+			}
+		}
+	}
+
+	private func attachControlCentreInterceptorIfNeeded() {
+		guard widgetIdentifier == "com.pigigaldi.pock.ControlCentre",
+			  let seg = (view as? NSSegmentedControl) ?? view.findViews(subclassOf: NSSegmentedControl.self).first else {
+			return
+		}
+		if seg.target !== self {
+			originalControlCentreTarget = seg.target
+			originalControlCentreAction = seg.action
+			seg.target = self
+			seg.action = #selector(handleControlCentreSegmentAction(_:))
+		}
+	}
+
+	@objc private func handleControlCentreSegmentAction(_ sender: NSSegmentedControl) {
+		let index = sender.selectedSegment
+		guard index >= 0, index < sender.segmentCount else { return }
+		if let action = ControlCentreActionKind.resolve(segmentIndex: index, control: sender, widget: widgetItem?.widget) {
+			action.execute()
+			return
+		}
+		if let target = originalControlCentreTarget, let selector = originalControlCentreAction {
+			_ = target.perform(selector, with: sender)
 		}
 	}
 
