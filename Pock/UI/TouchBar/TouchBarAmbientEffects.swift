@@ -231,6 +231,7 @@ internal final class SystemNotificationMonitor {
 internal final class TouchBarIdleEffectView: NSView {
 	internal var onWakeInteraction: (() -> Void)?
 	internal private(set) var isIdleActive = false
+	private var swallowTouchesUntil: TimeInterval = 0
 
 	private let backdropLayer = CALayer()
 	private let rainbowLayer = CAGradientLayer()
@@ -267,12 +268,19 @@ internal final class TouchBarIdleEffectView: NSView {
 	}
 
 	override func hitTest(_ point: NSPoint) -> NSView? {
-		return isIdleActive ? self : nil
+		if isIdleActive || CACurrentMediaTime() < swallowTouchesUntil {
+			return self
+		}
+		return nil
 	}
 
 	override func touchesBegan(with event: NSEvent) {
 		if isIdleActive {
+			swallowTouchesUntil = CACurrentMediaTime() + 0.25
 			onWakeInteraction?()
+			return
+		}
+		if CACurrentMediaTime() < swallowTouchesUntil {
 			return
 		}
 		super.touchesBegan(with: event)
@@ -280,7 +288,11 @@ internal final class TouchBarIdleEffectView: NSView {
 
 	override func mouseDown(with event: NSEvent) {
 		if isIdleActive {
+			swallowTouchesUntil = CACurrentMediaTime() + 0.25
 			onWakeInteraction?()
+			return
+		}
+		if CACurrentMediaTime() < swallowTouchesUntil {
 			return
 		}
 		super.mouseDown(with: event)
@@ -352,6 +364,7 @@ internal final class TouchBarIdleEffectView: NSView {
 
 	@objc private func handleWakeGesture() {
 		if isIdleActive {
+			swallowTouchesUntil = CACurrentMediaTime() + 0.25
 			onWakeInteraction?()
 		}
 	}
@@ -364,6 +377,11 @@ internal final class TouchBarIdleEffectView: NSView {
 
 	func setActive(_ active: Bool, animated: Bool) {
 		let stateChanged = isIdleActive != active
+		if !active && stateChanged && animated {
+			swallowTouchesUntil = max(swallowTouchesUntil, CACurrentMediaTime() + 0.25)
+		} else if active {
+			swallowTouchesUntil = 0
+		}
 		isIdleActive = active
 		if active {
 			startFlowAnimationIfNeeded()

@@ -50,12 +50,181 @@ private enum PomodoroPhase: Int, CaseIterable {
 	}
 }
 
-private final class PomodoroTouchBarView: NSView {
-	private var phase: PomodoroPhase = .focus
-	private var remainingSeconds: TimeInterval = PomodoroPhase.focus.duration
-	private var isRunning = false
-	private var flashTicksRemaining = 0
+private final class PomodoroEngine {
+	static let shared = PomodoroEngine()
+
+	private enum Keys {
+		static let phase = "io.github.pock-live.pomodoro.phase"
+		static let isRunning = "io.github.pock-live.pomodoro.isRunning"
+		static let endTimestamp = "io.github.pock-live.pomodoro.endTimestamp"
+		static let pausedRemaining = "io.github.pock-live.pomodoro.pausedRemaining"
+	}
+
+	private(set) var phase: PomodoroPhase = .focus
+	private(set) var isRunning = false
+	private(set) var flashTicksRemaining = 0
+	private var endTimestamp: TimeInterval = 0
+	private var pausedRemaining: TimeInterval = PomodoroPhase.focus.duration
 	private var timer: Timer?
+	private let observers = NSHashTable<PomodoroTouchBarView>.weakObjects()
+
+	var remainingSeconds: TimeInterval {
+		if isRunning {
+			return max(0, endTimestamp - Date().timeIntervalSinceReferenceDate)
+		}
+		return pausedRemaining
+	}
+
+	private init() {
+		restoreState()
+		syncTimerState()
+	}
+
+	func addObserver(_ view: PomodoroTouchBarView) {
+		if !observers.contains(view) {
+			observers.add(view)
+		}
+		reconcileClock()
+	}
+
+	func removeObserver(_ view: PomodoroTouchBarView) {
+		observers.remove(view)
+	}
+
+	func reconcileClock() {
+		if isRunning && remainingSeconds <= 0 {
+			completePhase(playSound: false)
+			return
+		}
+		syncTimerState()
+	}
+
+	func toggleStartPause() {
+		flashTicksRemaining = 0
+		if isRunning {
+			pausedRemaining = max(1, remainingSeconds)
+			isRunning = false
+			endTimestamp = 0
+		} else {
+			let remaining = pausedRemaining > 0 ? pausedRemaining : phase.duration
+			endTimestamp = Date().timeIntervalSinceReferenceDate + remaining
+			isRunning = true
+		}
+		persistState()
+		syncTimerState()
+		notifyObservers()
+	}
+
+	func switchOrResetPhase() {
+		flashTicksRemaining = 0
+		if isRunning {
+			isRunning = false
+			endTimestamp = 0
+			pausedRemaining = phase.duration
+		} else {
+			phase = phase.next
+			pausedRemaining = phase.duration
+		}
+		persistState()
+		syncTimerState()
+		notifyObservers()
+	}
+
+	private func restoreState() {
+		let defaults = UserDefaults.standard
+		if defaults.object(forKey: Keys.phase) != nil,
+		   let storedPhase = PomodoroPhase(rawValue: defaults.integer(forKey: Keys.phase)) {
+			phase = storedPhase
+		} else {
+			phase = .focus
+		}
+
+		let storedRemaining = defaults.object(forKey: Keys.pausedRemaining) != nil
+			? defaults.double(forKey: Keys.pausedRemaining)
+			: phase.duration
+		pausedRemaining = storedRemaining > 0 ? storedRemaining : phase.duration
+
+		let running = defaults.bool(forKey: Keys.isRunning)
+		let storedEnd = defaults.double(forKey: Keys.endTimestamp)
+		if running && storedEnd > 0 {
+			let remaining = storedEnd - Date().timeIntervalSinceReferenceDate
+			if remaining > 0 {
+				isRunning = true
+				endTimestamp = storedEnd
+			} else {
+				isRunning = false
+				endTimestamp = 0
+				phase = phase == .focus ? .shortBreak : .focus
+				pausedRemaining = phase.duration
+				persistState()
+			}
+		} else {
+			isRunning = false
+			endTimestamp = 0
+		}
+	}
+
+	private func persistState() {
+		let defaults = UserDefaults.standard
+		defaults.set(phase.rawValue, forKey: Keys.phase)
+		defaults.set(isRunning, forKey: Keys.isRunning)
+		defaults.set(endTimestamp, forKey: Keys.endTimestamp)
+		defaults.set(pausedRemaining, forKey: Keys.pausedRemaining)
+	}
+
+	private func syncTimerState() {
+		let needsTick = isRunning || flashTicksRemaining > 0
+		if needsTick {
+			guard timer == nil else { return }
+			let created = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
+				self?.tick()
+			}
+			created.tolerance = 0.05
+			RunLoop.main.add(created, forMode: .common)
+			timer = created
+		} else {
+			timer?.invalidate()
+			timer = nil
+		}
+	}
+
+	private func tick() {
+		if isRunning && remainingSeconds <= 0 {
+			completePhase(playSound: true)
+			return
+		}
+		if flashTicksRemaining > 0 {
+			flashTicksRemaining -= 1
+			if flashTicksRemaining == 0 && !isRunning {
+				syncTimerState()
+			}
+		}
+		notifyObservers()
+	}
+
+	private func completePhase(playSound: Bool) {
+		isRunning = false
+		endTimestamp = 0
+		if playSound {
+			flashTicksRemaining = 8
+			NSSound(named: "Glass")?.play()
+		}
+		phase = phase == .focus ? .shortBreak : .focus
+		pausedRemaining = phase.duration
+		persistState()
+		syncTimerState()
+		notifyObservers()
+	}
+
+	private func notifyObservers() {
+		for view in observers.allObjects {
+			view.refreshFromEngine()
+		}
+	}
+}
+
+private final class PomodoroTouchBarView: NSView {
+	private let engine = PomodoroEngine.shared
 
 	private let capsuleLayer = CALayer()
 	private let progressLayer = CALayer()
@@ -72,17 +241,19 @@ private final class PomodoroTouchBarView: NSView {
 	override init(frame frameRect: NSRect) {
 		super.init(frame: frameRect)
 		setupUI()
-		updateUI()
+		engine.addObserver(self)
+		refreshFromEngine()
 	}
 
 	required init?(coder: NSCoder) {
 		super.init(coder: coder)
 		setupUI()
-		updateUI()
+		engine.addObserver(self)
+		refreshFromEngine()
 	}
 
 	deinit {
-		stopTimer()
+		engine.removeObserver(self)
 	}
 
 	override func layout() {
@@ -95,14 +266,41 @@ private final class PomodoroTouchBarView: NSView {
 	}
 
 	func handleWillAppear() {
-		syncTimerState()
-		updateUI()
+		engine.addObserver(self)
+		engine.reconcileClock()
+		refreshFromEngine()
 	}
 
 	func handleDidDisappear() {
-		if !isRunning && flashTicksRemaining == 0 {
-			stopTimer()
+		// Timer stays owned by PomodoroEngine.shared so counting continues uninterrupted.
+	}
+
+	func refreshFromEngine() {
+		let phase = engine.phase
+		let remaining = engine.remainingSeconds
+		let running = engine.isRunning
+		let flashTicks = engine.flashTicksRemaining
+
+		let totalSeconds = Int(ceil(remaining))
+		let minutes = totalSeconds / 60
+		let seconds = totalSeconds % 60
+		timeLabel.stringValue = String(format: "%02d:%02d", minutes, seconds)
+
+		let stateSuffix = running ? "" : " · II"
+		phaseLabel.stringValue = phase.shortTitle + stateSuffix
+
+		if #available(macOS 11.0, *) {
+			iconView.image = NSImage(systemSymbolName: phase.symbolName, accessibilityDescription: phase.shortTitle)
 		}
+		iconView.contentTintColor = phase.accentColor
+
+		if flashTicks > 0 && flashTicks % 2 == 1 {
+			capsuleLayer.backgroundColor = phase.accentColor.withAlphaComponent(0.55).cgColor
+		} else {
+			capsuleLayer.backgroundColor = NSColor(white: 0.14, alpha: 1.0).cgColor
+		}
+		capsuleLayer.borderColor = (running ? phase.accentColor.withAlphaComponent(0.75) : NSColor.white.withAlphaComponent(0.14)).cgColor
+		updateProgressGeometry()
 	}
 
 	private func setupUI() {
@@ -171,104 +369,23 @@ private final class PomodoroTouchBarView: NSView {
 	}
 
 	@objc private func toggleStartPause() {
-		flashTicksRemaining = 0
-		isRunning.toggle()
-		syncTimerState()
-		updateUI()
+		engine.toggleStartPause()
 	}
 
 	@objc private func switchOrResetPhase() {
-		flashTicksRemaining = 0
-		if isRunning {
-			isRunning = false
-			remainingSeconds = phase.duration
-		} else {
-			phase = phase.next
-			remainingSeconds = phase.duration
-		}
-		syncTimerState()
-		updateUI()
-	}
-
-	private func syncTimerState() {
-		let needsTick = isRunning || flashTicksRemaining > 0
-		if needsTick {
-			guard timer == nil else { return }
-			let created = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
-				self?.tick()
-			}
-			created.tolerance = 0.05
-			RunLoop.main.add(created, forMode: .common)
-			timer = created
-		} else {
-			stopTimer()
-		}
-	}
-
-	private func stopTimer() {
-		timer?.invalidate()
-		timer = nil
-	}
-
-	private func tick() {
-		if isRunning {
-			remainingSeconds = max(0, remainingSeconds - 0.5)
-			if remainingSeconds <= 0 {
-				completePhase()
-				return
-			}
-		}
-		if flashTicksRemaining > 0 {
-			flashTicksRemaining -= 1
-			if flashTicksRemaining == 0 && !isRunning {
-				syncTimerState()
-			}
-		}
-		updateUI()
-	}
-
-	private func completePhase() {
-		isRunning = false
-		flashTicksRemaining = 8
-		NSSound(named: "Glass")?.play()
-		phase = phase == .focus ? .shortBreak : .focus
-		remainingSeconds = phase.duration
-		syncTimerState()
-		updateUI()
-	}
-
-	private func updateUI() {
-		let totalSeconds = Int(ceil(remainingSeconds))
-		let minutes = totalSeconds / 60
-		let seconds = totalSeconds % 60
-		timeLabel.stringValue = String(format: "%02d:%02d", minutes, seconds)
-
-		let stateSuffix = isRunning ? "" : " · II"
-		phaseLabel.stringValue = phase.shortTitle + stateSuffix
-
-		if #available(macOS 11.0, *) {
-			iconView.image = NSImage(systemSymbolName: phase.symbolName, accessibilityDescription: phase.shortTitle)
-		}
-		iconView.contentTintColor = phase.accentColor
-
-		if flashTicksRemaining > 0 && flashTicksRemaining % 2 == 1 {
-			capsuleLayer.backgroundColor = phase.accentColor.withAlphaComponent(0.55).cgColor
-		} else {
-			capsuleLayer.backgroundColor = NSColor(white: 0.14, alpha: 1.0).cgColor
-		}
-		capsuleLayer.borderColor = (isRunning ? phase.accentColor.withAlphaComponent(0.75) : NSColor.white.withAlphaComponent(0.14)).cgColor
-		updateProgressGeometry()
+		engine.switchOrResetPhase()
 	}
 
 	private func updateProgressGeometry() {
+		let phase = engine.phase
 		let total = max(1, phase.duration)
-		let elapsedFraction = max(0, min(1, 1.0 - (remainingSeconds / total)))
+		let elapsedFraction = max(0, min(1, 1.0 - (engine.remainingSeconds / total)))
 		let fullWidth = capsuleLayer.bounds.width
 		let barHeight = capsuleLayer.bounds.height
 
 		CATransaction.begin()
 		CATransaction.setDisableActions(true)
-		progressLayer.backgroundColor = phase.accentColor.withAlphaComponent(isRunning ? 0.28 : 0.16).cgColor
+		progressLayer.backgroundColor = phase.accentColor.withAlphaComponent(engine.isRunning ? 0.28 : 0.16).cgColor
 		progressLayer.frame = CGRect(x: 0, y: 0, width: fullWidth * CGFloat(elapsedFraction), height: barHeight)
 		CATransaction.commit()
 	}
