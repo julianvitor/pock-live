@@ -18,7 +18,7 @@ private struct GitRepoState {
 }
 
 private final class GitBranchTouchBarView: NSView {
-	private static let workspaceRoots: [String] = ["Dev", "Projects", "Code", "Developer", "Documents"]
+	private static let workspaceRoots: [String] = ["Dev", "Projects", "Code", "Developer"]
 
 	private var state: GitRepoState?
 	private var lastKnownRepoPath: String?
