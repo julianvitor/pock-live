@@ -21,6 +21,10 @@ private struct BatterySnapshot {
 	let isCharging: Bool
 	let onACPower: Bool
 	let remainingMinutes: Int?
+	let adapterWatts: Int?
+	let adapterVolts: Double?
+	let batteryWatts: Double?
+	let batteryVolts: Double?
 }
 
 private struct SystemMonitorDetails {
@@ -106,14 +110,75 @@ private final class SystemMonitorDetailSampler {
 					remainingMinutes = toEmpty
 				}
 			}
+			let power = sampleBatteryPower(isOnAC: onAC)
 			return BatterySnapshot(
 				percent: percent,
 				isCharging: isCharging,
 				onACPower: onAC,
-				remainingMinutes: remainingMinutes
+				remainingMinutes: remainingMinutes,
+				adapterWatts: power.adapterWatts,
+				adapterVolts: power.adapterVolts,
+				batteryWatts: power.batteryWatts,
+				batteryVolts: power.batteryVolts
 			)
 		}
 		return nil
+	}
+
+	private func sampleBatteryPower(isOnAC: Bool) -> (adapterWatts: Int?, adapterVolts: Double?, batteryWatts: Double?, batteryVolts: Double?) {
+		var adapterWatts: Int?
+		var adapterVolts: Double?
+		if isOnAC,
+		   let adapter = IOPSCopyExternalPowerAdapterDetails()?.takeRetainedValue() as? [String: Any] {
+			if let watts = adapter[kIOPSPowerAdapterWattsKey as String] as? Int, watts > 0 {
+				adapterWatts = watts
+			}
+			if let mv = (adapter["AdapterVoltage"] as? NSNumber)?.doubleValue, mv > 0 {
+				adapterVolts = mv / 1000.0
+			}
+		}
+
+		var batteryWatts: Double?
+		var batteryVolts: Double?
+		let masterPort: mach_port_t
+		if #available(macOS 12.0, *) {
+			masterPort = kIOMainPortDefault
+		} else {
+			masterPort = kIOMasterPortDefault
+		}
+		if let matching = IOServiceMatching("AppleSmartBattery") {
+			var iterator: io_iterator_t = IO_OBJECT_NULL
+			if IOServiceGetMatchingServices(masterPort, matching, &iterator) == KERN_SUCCESS {
+				defer { IOObjectRelease(iterator) }
+				let service = IOIteratorNext(iterator)
+				if service != IO_OBJECT_NULL {
+					defer { IOObjectRelease(service) }
+					var props: Unmanaged<CFMutableDictionary>?
+					if IORegistryEntryCreateCFProperties(service, &props, kCFAllocatorDefault, 0) == KERN_SUCCESS,
+					   let dict = props?.takeRetainedValue() as? [String: Any] {
+						if isOnAC, let details = dict["AdapterDetails"] as? [String: Any] {
+							if adapterWatts == nil, let watts = details["Watts"] as? Int, watts > 0 {
+								adapterWatts = watts
+							}
+							if adapterVolts == nil, let mv = (details["AdapterVoltage"] as? NSNumber)?.doubleValue, mv > 0 {
+								adapterVolts = mv / 1000.0
+							}
+						}
+						if let voltageMV = (dict["Voltage"] as? NSNumber)?.int64Value, voltageMV > 0 {
+							batteryVolts = Double(voltageMV) / 1000.0
+							if let ampNum = (dict["InstantAmperage"] as? NSNumber) ?? (dict["Amperage"] as? NSNumber) {
+								let ampsMA = Int64(bitPattern: ampNum.uint64Value)
+								let watts = Double(voltageMV) * Double(abs(ampsMA)) / 1_000_000.0
+								if watts.isFinite && watts >= 0.2 {
+									batteryWatts = watts
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+		return (adapterWatts, adapterVolts, batteryWatts, batteryVolts)
 	}
 
 	private func sampleCPU() -> Double {
@@ -516,7 +581,22 @@ internal final class SystemMonitorPanel: NSObject {
 			return
 		}
 
-		batTitle.stringValue = bat.isCharging ? "BAT \(bat.percent)% ⚡" : "BAT \(bat.percent)%"
+		if bat.onACPower, let adapterWatts = bat.adapterWatts, adapterWatts > 0 {
+			if let volts = bat.adapterVolts {
+				batTitle.stringValue = "BAT \(bat.percent)% · \(adapterWatts)W \(formatAdapterVolts(volts))"
+			} else {
+				batTitle.stringValue = "BAT \(bat.percent)% · \(adapterWatts)W"
+			}
+		} else if bat.isCharging, let chargeWatts = bat.batteryWatts {
+			if let volts = bat.batteryVolts {
+				batTitle.stringValue = "BAT \(bat.percent)% · \(formatWatts(chargeWatts)) \(String(format: "%.1fV", volts))"
+			} else {
+				batTitle.stringValue = "BAT \(bat.percent)% · \(formatWatts(chargeWatts))"
+			}
+		} else {
+			batTitle.stringValue = bat.isCharging ? "BAT \(bat.percent)% ⚡" : "BAT \(bat.percent)%"
+		}
+
 		let color: NSColor
 		if bat.isCharging || bat.percent >= 50 {
 			color = NSColor(srgbRed: 0.38, green: 0.90, blue: 0.58, alpha: 1.0)
@@ -543,22 +623,38 @@ internal final class SystemMonitorPanel: NSObject {
 		setBatterySymbol(names: symbolNames, color: color)
 
 		if bat.isCharging {
-			if let mins = bat.remainingMinutes {
+			if let mins = bat.remainingMinutes, let chargeWatts = bat.batteryWatts {
+				batSub.stringValue = "\(formatMinutes(mins)) · +\(formatWatts(chargeWatts))"
+			} else if let mins = bat.remainingMinutes {
 				batSub.stringValue = "\(formatMinutes(mins)) p/ 100%"
+			} else if let chargeWatts = bat.batteryWatts {
+				batSub.stringValue = "Carreg. +\(formatWatts(chargeWatts))"
 			} else {
 				batSub.stringValue = "Carregando"
 			}
 			batSub.textColor = color
 		} else if bat.onACPower {
-			batSub.stringValue = bat.percent >= 99 ? "Carregada" : "Na tomada"
+			let base = bat.percent >= 99 ? "Carregada" : "Na tomada"
+			batSub.stringValue = bat.batteryVolts.map { "\(base) · \(String(format: "%.1fV", $0))" } ?? base
 			batSub.textColor = NSColor.white.withAlphaComponent(0.72)
 		} else if let mins = bat.remainingMinutes {
-			batSub.stringValue = "\(formatMinutes(mins)) rest."
+			batSub.stringValue = bat.batteryVolts.map { "\(formatMinutes(mins)) · \(String(format: "%.1fV", $0))" } ?? "\(formatMinutes(mins)) rest."
 			batSub.textColor = color
 		} else {
-			batSub.stringValue = "Calculando..."
+			batSub.stringValue = bat.batteryVolts.map { "Bateria · \(String(format: "%.1fV", $0))" } ?? "Calculando..."
 			batSub.textColor = NSColor.white.withAlphaComponent(0.72)
 		}
+	}
+
+	private func formatAdapterVolts(_ volts: Double) -> String {
+		if abs(volts - volts.rounded()) < 0.05 {
+			return String(format: "%.0fV", volts.rounded())
+		}
+		return String(format: "%.1fV", volts)
+	}
+
+	private func formatWatts(_ watts: Double) -> String {
+		return watts >= 10 ? String(format: "%.0fW", watts) : String(format: "%.1fW", watts)
 	}
 
 	private func setBatterySymbol(names: [String], color: NSColor) {
