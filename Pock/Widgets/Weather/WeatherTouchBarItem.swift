@@ -214,6 +214,13 @@ private final class WeatherButtonController: NSViewController {
 			.receive(on: RunLoop.main)
 			.sink { [weak self] _ in self?.refresh() }
 			.store(in: &subscriptions)
+		NotificationCenter.default.publisher(for: TouchBarEdgeGlowController.touchBarLitDidChangeNotification)
+			.receive(on: RunLoop.main)
+			.sink { [weak self] note in
+				let isLit = (note.userInfo?["isLit"] as? Bool) ?? true
+				self?.button.setTickerVisible(isLit)
+			}
+			.store(in: &subscriptions)
 		refresh()
 	}
 

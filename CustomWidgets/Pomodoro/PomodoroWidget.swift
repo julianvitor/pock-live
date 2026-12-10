@@ -172,20 +172,28 @@ private final class PomodoroEngine {
 		defaults.set(pausedRemaining, forKey: Keys.pausedRemaining)
 	}
 
+	private var timerInterval: TimeInterval = 0
+
 	private func syncTimerState() {
 		let needsTick = isRunning || flashTicksRemaining > 0
-		if needsTick {
-			guard timer == nil else { return }
-			let created = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
-				self?.tick()
-			}
-			created.tolerance = 0.05
-			RunLoop.main.add(created, forMode: .common)
-			timer = created
-		} else {
+		guard needsTick else {
 			timer?.invalidate()
 			timer = nil
+			timerInterval = 0
+			return
 		}
+		let desiredInterval: TimeInterval = flashTicksRemaining > 0 ? 0.5 : 1.0
+		if timer != nil && timerInterval == desiredInterval {
+			return
+		}
+		timer?.invalidate()
+		timerInterval = desiredInterval
+		let created = Timer(timeInterval: desiredInterval, repeats: true) { [weak self] _ in
+			self?.tick()
+		}
+		created.tolerance = desiredInterval * 0.15
+		RunLoop.main.add(created, forMode: .common)
+		timer = created
 	}
 
 	private func tick() {
@@ -225,6 +233,8 @@ private final class PomodoroEngine {
 
 private final class PomodoroTouchBarView: NSView {
 	private let engine = PomodoroEngine.shared
+
+	private var lastRenderedKey: String = ""
 
 	private let capsuleLayer = CALayer()
 	private let progressLayer = CALayer()
@@ -282,6 +292,10 @@ private final class PomodoroTouchBarView: NSView {
 		let flashTicks = engine.flashTicksRemaining
 
 		let totalSeconds = Int(ceil(remaining))
+		let renderKey = "\(phase.rawValue)|\(totalSeconds)|\(running)|\(flashTicks)"
+		guard lastRenderedKey != renderKey else { return }
+		lastRenderedKey = renderKey
+
 		let minutes = totalSeconds / 60
 		let seconds = totalSeconds % 60
 		timeLabel.stringValue = String(format: "%02d:%02d", minutes, seconds)

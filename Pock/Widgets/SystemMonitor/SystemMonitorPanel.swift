@@ -6,11 +6,27 @@
 import AppKit
 import Darwin
 import Foundation
+import IOKit
+import IOKit.ps
 import QuartzCore
+
+private struct GPUSnapshot {
+	let utilizationPercent: Int
+	let rendererPercent: Int?
+	let inUseMemoryBytes: UInt64?
+}
+
+private struct BatterySnapshot {
+	let percent: Int
+	let isCharging: Bool
+	let onACPower: Bool
+	let remainingMinutes: Int?
+}
 
 private struct SystemMonitorDetails {
 	let cpuPercent: Double
 	let load1m: Double
+	let gpu: GPUSnapshot?
 	let ramUsedGB: Double
 	let ramTotalGB: Double
 	let ramPercent: Double
@@ -19,15 +35,20 @@ private struct SystemMonitorDetails {
 	let freeDiskGB: Double
 	let thermalState: ProcessInfo.ThermalState
 	let uptimeSeconds: TimeInterval
+	let battery: BatterySnapshot?
 }
 
 private final class SystemMonitorDetailSampler {
 	private var previousCPUTicks: (user: UInt64, system: UInt64, idle: UInt64, nice: UInt64)?
 	private var previousNetBytes: (rx: UInt64, tx: UInt64, time: TimeInterval)?
+	private var cachedFreeDiskGB: Double = 0
+	private var lastDiskCheckUptime: TimeInterval = -60
+	private var isQueryingDisk = false
 
 	func reset() {
 		previousCPUTicks = nil
 		previousNetBytes = nil
+		lastDiskCheckUptime = -60
 	}
 
 	func sample() -> SystemMonitorDetails {
@@ -39,6 +60,7 @@ private final class SystemMonitorDetailSampler {
 		return SystemMonitorDetails(
 			cpuPercent: cpu,
 			load1m: load[0],
+			gpu: sampleGPU(),
 			ramUsedGB: ram.usedGB,
 			ramTotalGB: ram.totalGB,
 			ramPercent: ram.percent,
@@ -46,8 +68,52 @@ private final class SystemMonitorDetailSampler {
 			upBytesPerSec: net.up,
 			freeDiskGB: sampleFreeDiskGB(),
 			thermalState: ProcessInfo.processInfo.thermalState,
-			uptimeSeconds: ProcessInfo.processInfo.systemUptime
+			uptimeSeconds: ProcessInfo.processInfo.systemUptime,
+			battery: sampleBattery()
 		)
+	}
+
+	private func sampleBattery() -> BatterySnapshot? {
+		guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
+			  let list = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as? [CFTypeRef] else {
+			return nil
+		}
+		for source in list {
+			guard let desc = IOPSGetPowerSourceDescription(info, source)?.takeUnretainedValue() as? [String: Any] else {
+				continue
+			}
+			let type = desc[kIOPSTypeKey as String] as? String
+			guard type == nil || type == kIOPSInternalBatteryType else { continue }
+
+			let current = desc[kIOPSCurrentCapacityKey as String] as? Int ?? 0
+			let maxCap = max(1, desc[kIOPSMaxCapacityKey as String] as? Int ?? 100)
+			let percent = max(0, min(100, Int((Double(current) / Double(maxCap) * 100.0).rounded())))
+			let isCharging = (desc[kIOPSIsChargingKey as String] as? Bool)
+				?? ((desc[kIOPSIsChargingKey as String] as? Int ?? 0) != 0)
+			let powerState = desc[kIOPSPowerSourceStateKey as String] as? String
+			let onAC = (powerState == kIOPSACPowerValue)
+
+			var remainingMinutes: Int?
+			if isCharging {
+				if let toFull = desc[kIOPSTimeToFullChargeKey as String] as? Int, toFull > 0 {
+					remainingMinutes = toFull
+				}
+			} else if !onAC {
+				let estimateSeconds = IOPSGetTimeRemainingEstimate()
+				if estimateSeconds > 0 {
+					remainingMinutes = Int((estimateSeconds / 60.0).rounded())
+				} else if let toEmpty = desc[kIOPSTimeToEmptyKey as String] as? Int, toEmpty > 0 {
+					remainingMinutes = toEmpty
+				}
+			}
+			return BatterySnapshot(
+				percent: percent,
+				isCharging: isCharging,
+				onACPower: onAC,
+				remainingMinutes: remainingMinutes
+			)
+		}
+		return nil
 	}
 
 	private func sampleCPU() -> Double {
@@ -133,13 +199,80 @@ private final class SystemMonitorDetailSampler {
 		)
 	}
 
-	private func sampleFreeDiskGB() -> Double {
-		let url = URL(fileURLWithPath: "/")
-		guard let values = try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]),
-			  let available = values.volumeAvailableCapacityForImportantUsage else {
-			return 0
+	private func sampleGPU() -> GPUSnapshot? {
+		let masterPort: mach_port_t
+		if #available(macOS 12.0, *) {
+			masterPort = kIOMainPortDefault
+		} else {
+			masterPort = kIOMasterPortDefault
 		}
-		return Double(available) / 1_000_000_000.0
+		guard let matching = IOServiceMatching("IOAccelerator") else { return nil }
+		var iterator: io_iterator_t = IO_OBJECT_NULL
+		guard IOServiceGetMatchingServices(masterPort, matching, &iterator) == KERN_SUCCESS else {
+			return nil
+		}
+		defer { IOObjectRelease(iterator) }
+
+		var best: GPUSnapshot?
+		var service = IOIteratorNext(iterator)
+		while service != IO_OBJECT_NULL {
+			defer {
+				IOObjectRelease(service)
+				service = IOIteratorNext(iterator)
+			}
+			var props: Unmanaged<CFMutableDictionary>?
+			guard IORegistryEntryCreateCFProperties(service, &props, kCFAllocatorDefault, 0) == KERN_SUCCESS,
+				  let dict = props?.takeRetainedValue() as? [String: Any],
+				  let stats = dict["PerformanceStatistics"] as? [String: Any] else {
+				continue
+			}
+
+			let deviceUtil = (stats["Device Utilization %"] as? NSNumber)?.intValue
+				?? (stats["GPU Activity(%)"] as? NSNumber)?.intValue
+			let rendererUtil = (stats["Renderer Utilization %"] as? NSNumber)?.intValue
+			let tilerUtil = (stats["Tiler Utilization %"] as? NSNumber)?.intValue
+			let utilization = max(0, min(100, deviceUtil ?? max(rendererUtil ?? 0, tilerUtil ?? 0)))
+			let memoryBytes = (stats["In use system memory"] as? NSNumber)?.uint64Value
+				?? (stats["VRAM,totalMB"] as? NSNumber).map { $0.uint64Value * 1_048_576 }
+
+			let snap = GPUSnapshot(
+				utilizationPercent: utilization,
+				rendererPercent: rendererUtil,
+				inUseMemoryBytes: memoryBytes
+			)
+			if best == nil || snap.utilizationPercent > best!.utilizationPercent {
+				best = snap
+			}
+		}
+		return best
+	}
+
+	private func sampleFreeDiskGB() -> Double {
+		let now = ProcessInfo.processInfo.systemUptime
+		if now - lastDiskCheckUptime >= 30.0 && !isQueryingDisk {
+			isQueryingDisk = true
+			lastDiskCheckUptime = now
+			DispatchQueue.global(qos: .utility).async { [weak self] in
+				let url = URL(fileURLWithPath: "/")
+				let values = try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+				let gb = values?.volumeAvailableCapacityForImportantUsage.map { Double($0) / 1_000_000_000.0 }
+				DispatchQueue.main.async {
+					guard let self = self else { return }
+					if let gb = gb {
+						self.cachedFreeDiskGB = gb
+					}
+					self.isQueryingDisk = false
+				}
+			}
+		}
+		if cachedFreeDiskGB > 0 {
+			return cachedFreeDiskGB
+		}
+		var fs = statfs()
+		if statfs("/", &fs) == 0 {
+			return Double(UInt64(fs.f_bavail) &* UInt64(fs.f_bsize)) / 1_000_000_000.0
+		}
+		return 0
 	}
 }
 
@@ -159,12 +292,17 @@ internal final class SystemMonitorPanel: NSObject {
 	private let sparkBarsView = PanelSparklineView(barCount: 14)
 	private let cpuTitle = NSTextField(labelWithString: "CPU 0%")
 	private let cpuSub = NSTextField(labelWithString: "Load 0.00")
+	private let gpuTitle = NSTextField(labelWithString: "GPU 0%")
+	private let gpuSub = NSTextField(labelWithString: "0M VRAM")
 	private let ramTitle = NSTextField(labelWithString: "RAM 0%")
 	private let ramSub = NSTextField(labelWithString: "0.0 / 0G")
 	private let netTitle = NSTextField(labelWithString: "↓ 0K/s")
 	private let netSub = NSTextField(labelWithString: "↑ 0K/s")
 	private let diskTitle = NSTextField(labelWithString: "SSD 0G")
 	private let diskSub = NSTextField(labelWithString: "Normal")
+	private let batIconView = NSImageView()
+	private let batTitle = NSTextField(labelWithString: "BAT --%")
+	private let batSub = NSTextField(labelWithString: "--")
 	private let activityButton = NSButton()
 	private lazy var closeButton = makeCloseButton()
 
@@ -184,10 +322,10 @@ internal final class SystemMonitorPanel: NSObject {
 		isOpen = true
 		sampler.reset()
 		refresh()
-		let created = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
+		let created = Timer(timeInterval: 1.5, repeats: true) { [weak self] _ in
 			self?.refresh()
 		}
-		created.tolerance = 0.2
+		created.tolerance = 0.3
 		RunLoop.main.add(created, forMode: .common)
 		timer = created
 	}
@@ -200,17 +338,20 @@ internal final class SystemMonitorPanel: NSObject {
 	}
 
 	private func makeItems() -> Set<NSTouchBarItem> {
-		let cpuCard = makeStatCard(leadingView: sparkBarsView, leadingWidth: 34, top: cpuTitle, bottom: cpuSub, accent: .systemGreen)
-		let ramCard = makeStatCard(symbol: "memorychip", top: ramTitle, bottom: ramSub, accent: .systemBlue)
-		let netCard = makeStatCard(symbol: "arrow.up.arrow.down", top: netTitle, bottom: netSub, accent: .systemTeal)
-		let diskCard = makeStatCard(symbol: "internaldrive", top: diskTitle, bottom: diskSub, accent: .systemOrange)
+		let cpuCard = makeStatCard(leadingView: sparkBarsView, leadingWidth: 24, top: cpuTitle, bottom: cpuSub, accent: .systemGreen)
+		let gpuCard = makeStatCard(leadingWidth: 12, symbol: "square.3.layers.3d", top: gpuTitle, bottom: gpuSub, accent: .systemPurple)
+		let ramCard = makeStatCard(leadingWidth: 12, symbol: "memorychip", top: ramTitle, bottom: ramSub, accent: .systemBlue)
+		let netCard = makeStatCard(leadingWidth: 12, symbol: "arrow.up.arrow.down", top: netTitle, bottom: netSub, accent: .systemTeal)
+		let diskCard = makeStatCard(leadingWidth: 12, symbol: "internaldrive", top: diskTitle, bottom: diskSub, accent: .systemOrange)
+		batIconView.imageScaling = .scaleProportionallyDown
+		let batCard = makeStatCard(leadingView: batIconView, leadingWidth: 14, top: batTitle, bottom: batSub, accent: .systemGreen)
 
 		configureActivityButton()
 
 		row.orientation = .horizontal
 		row.alignment = .centerY
-		row.spacing = 6
-		for view in [cpuCard, ramCard, netCard, diskCard, activityButton] {
+		row.spacing = 4
+		for view in [cpuCard, gpuCard, ramCard, netCard, diskCard, batCard, activityButton] {
 			row.addArrangedSubview(view)
 		}
 
@@ -236,10 +377,10 @@ internal final class SystemMonitorPanel: NSObject {
 		card.translatesAutoresizingMaskIntoConstraints = false
 		card.heightAnchor.constraint(equalToConstant: 28).isActive = true
 
-		top.font = NSFont.monospacedDigitSystemFont(ofSize: 9.5, weight: .semibold)
+		top.font = NSFont.monospacedDigitSystemFont(ofSize: 9.0, weight: .semibold)
 		top.textColor = .white
 		top.lineBreakMode = .byTruncatingTail
-		bottom.font = NSFont.monospacedDigitSystemFont(ofSize: 8.5, weight: .regular)
+		bottom.font = NSFont.monospacedDigitSystemFont(ofSize: 8.0, weight: .regular)
 		bottom.textColor = NSColor.white.withAlphaComponent(0.72)
 		bottom.lineBreakMode = .byTruncatingTail
 
@@ -266,13 +407,13 @@ internal final class SystemMonitorPanel: NSObject {
 		card.addSubview(leftView)
 		card.addSubview(textStack)
 		NSLayoutConstraint.activate([
-			leftView.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 7),
+			leftView.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 5),
 			leftView.centerYAnchor.constraint(equalTo: card.centerYAnchor),
 			leftView.widthAnchor.constraint(equalToConstant: leadingWidth),
 			leftView.heightAnchor.constraint(equalToConstant: 20),
 
-			textStack.leadingAnchor.constraint(equalTo: leftView.trailingAnchor, constant: 5),
-			textStack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -8),
+			textStack.leadingAnchor.constraint(equalTo: leftView.trailingAnchor, constant: 4),
+			textStack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -5),
 			textStack.centerYAnchor.constraint(equalTo: card.centerYAnchor)
 		])
 		return card
@@ -290,7 +431,7 @@ internal final class SystemMonitorPanel: NSObject {
 		activityButton.imagePosition = .imageOnly
 		activityButton.translatesAutoresizingMaskIntoConstraints = false
 		NSLayoutConstraint.activate([
-			activityButton.widthAnchor.constraint(equalToConstant: 36),
+			activityButton.widthAnchor.constraint(equalToConstant: 30),
 			activityButton.heightAnchor.constraint(equalToConstant: 30)
 		])
 	}
@@ -339,6 +480,20 @@ internal final class SystemMonitorPanel: NSObject {
 		cpuTitle.stringValue = String(format: "CPU %2.0f%%", snap.cpuPercent)
 		cpuSub.stringValue = String(format: "Load %.2f", snap.load1m)
 
+		if let gpu = snap.gpu {
+			gpuTitle.stringValue = String(format: "GPU %2d%%", gpu.utilizationPercent)
+			if let bytes = gpu.inUseMemoryBytes, bytes > 0 {
+				gpuSub.stringValue = "\(formatMemoryBytes(bytes)) VRAM"
+			} else if let renderer = gpu.rendererPercent {
+				gpuSub.stringValue = "Ren \(renderer)%"
+			} else {
+				gpuSub.stringValue = "Ativa"
+			}
+		} else {
+			gpuTitle.stringValue = "GPU --%"
+			gpuSub.stringValue = "N/A"
+		}
+
 		ramTitle.stringValue = String(format: "RAM %2.0f%%", snap.ramPercent)
 		ramSub.stringValue = String(format: "%.1f/%.0fG", snap.ramUsedGB, snap.ramTotalGB)
 
@@ -348,6 +503,88 @@ internal final class SystemMonitorPanel: NSObject {
 		diskTitle.stringValue = String(format: "SSD %.0fG", snap.freeDiskGB)
 		diskSub.stringValue = "\(thermalText(snap.thermalState)) · \(formatUptime(snap.uptimeSeconds))"
 		diskSub.textColor = thermalColor(snap.thermalState)
+
+		updateBatteryCard(snap.battery)
+	}
+
+	private func updateBatteryCard(_ battery: BatterySnapshot?) {
+		guard let bat = battery else {
+			batTitle.stringValue = "BAT N/A"
+			batSub.stringValue = "AC"
+			batSub.textColor = NSColor.white.withAlphaComponent(0.72)
+			setBatterySymbol(names: ["powerplug.fill", "bolt.fill"], color: .systemGreen)
+			return
+		}
+
+		batTitle.stringValue = bat.isCharging ? "BAT \(bat.percent)% ⚡" : "BAT \(bat.percent)%"
+		let color: NSColor
+		if bat.isCharging || bat.percent >= 50 {
+			color = NSColor(srgbRed: 0.38, green: 0.90, blue: 0.58, alpha: 1.0)
+		} else if bat.percent >= 20 {
+			color = NSColor(srgbRed: 1.00, green: 0.82, blue: 0.28, alpha: 1.0)
+		} else {
+			color = NSColor(srgbRed: 1.00, green: 0.30, blue: 0.34, alpha: 1.0)
+		}
+
+		let symbolNames: [String]
+		if bat.isCharging {
+			symbolNames = ["battery.100.bolt", "bolt.fill"]
+		} else if bat.percent >= 88 {
+			symbolNames = ["battery.100"]
+		} else if bat.percent >= 63 {
+			symbolNames = ["battery.75", "battery.100"]
+		} else if bat.percent >= 38 {
+			symbolNames = ["battery.50", "battery.100"]
+		} else if bat.percent >= 13 {
+			symbolNames = ["battery.25", "battery.100"]
+		} else {
+			symbolNames = ["battery.0", "battery.100"]
+		}
+		setBatterySymbol(names: symbolNames, color: color)
+
+		if bat.isCharging {
+			if let mins = bat.remainingMinutes {
+				batSub.stringValue = "\(formatMinutes(mins)) p/ 100%"
+			} else {
+				batSub.stringValue = "Carregando"
+			}
+			batSub.textColor = color
+		} else if bat.onACPower {
+			batSub.stringValue = bat.percent >= 99 ? "Carregada" : "Na tomada"
+			batSub.textColor = NSColor.white.withAlphaComponent(0.72)
+		} else if let mins = bat.remainingMinutes {
+			batSub.stringValue = "\(formatMinutes(mins)) rest."
+			batSub.textColor = color
+		} else {
+			batSub.stringValue = "Calculando..."
+			batSub.textColor = NSColor.white.withAlphaComponent(0.72)
+		}
+	}
+
+	private func setBatterySymbol(names: [String], color: NSColor) {
+		if #available(macOS 11, *) {
+			for name in names {
+				if let img = NSImage(systemSymbolName: name, accessibilityDescription: "Battery") {
+					batIconView.image = img.withSymbolConfiguration(.init(pointSize: 11, weight: .medium)) ?? img
+					break
+				}
+			}
+		}
+		batIconView.contentTintColor = color
+	}
+
+	private func formatMemoryBytes(_ bytes: UInt64) -> String {
+		if bytes >= 1_073_741_824 {
+			return String(format: "%.1fG", Double(bytes) / 1_073_741_824.0)
+		}
+		return String(format: "%.0fM", Double(bytes) / 1_048_576.0)
+	}
+
+	private func formatMinutes(_ totalMinutes: Int) -> String {
+		let mins = max(0, totalMinutes)
+		let hours = mins / 60
+		let rem = mins % 60
+		return hours > 0 ? "\(hours)h\(String(format: "%02d", rem))m" : "\(rem)m"
 	}
 
 	private func formatRate(_ bytesPerSec: Double) -> String {
@@ -394,7 +631,7 @@ private final class PanelSparklineView: NSView {
 
 	init(barCount: Int) {
 		self.samples = Array(repeating: 0, count: barCount)
-		super.init(frame: NSRect(x: 0, y: 0, width: 34, height: 20))
+		super.init(frame: NSRect(x: 0, y: 0, width: 24, height: 20))
 		wantsLayer = true
 		for _ in 0..<barCount {
 			let bar = CALayer()
@@ -419,8 +656,8 @@ private final class PanelSparklineView: NSView {
 	}
 
 	private func redraw() {
-		let barWidth: CGFloat = 1.6
-		let spacing: CGFloat = 0.8
+		let barWidth: CGFloat = 1.2
+		let spacing: CGFloat = 0.5
 		let maxHeight = max(4, bounds.height - 2)
 		CATransaction.begin()
 		CATransaction.setDisableActions(true)

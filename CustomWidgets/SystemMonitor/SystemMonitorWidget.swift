@@ -23,11 +23,11 @@ private final class SystemStatsSampler {
 	private var previousCPUTicks: (user: UInt64, system: UInt64, idle: UInt64, nice: UInt64)?
 	private var previousNetBytes: (rx: UInt64, tx: UInt64, time: TimeInterval)?
 
-	func sample() -> SystemSnapshot {
+	func sample(includeExtendedMetrics: Bool) -> SystemSnapshot {
 		let cpu = sampleCPU()
 		let ram = sampleRAM()
-		let net = sampleNetworkRates()
-		let disk = sampleFreeDiskGB()
+		let net = includeExtendedMetrics ? sampleNetworkRates() : (down: 0, up: 0)
+		let disk = includeExtendedMetrics ? sampleFreeDiskGB() : 0
 		return SystemSnapshot(
 			cpuPercent: cpu,
 			ramPercent: ram.percent,
@@ -202,9 +202,17 @@ private final class CPUSparklineView: NSView {
 }
 
 private final class SystemMonitorTouchBarView: NSView {
+	private static let litNotification = Notification.Name("io.github.pock-live.touchBarLitDidChange")
+
 	private let sampler = SystemStatsSampler()
 	private var timer: Timer?
+	private var litObserver: NSObjectProtocol?
+	private var isMonitoring = false
+	private var isTouchBarLit = true
 	private var showNetworkMode = false
+	private var lastPrimaryText = ""
+	private var lastSecondaryText = ""
+	private var lastThermalState: ProcessInfo.ThermalState?
 
 	private let bgLayer = CALayer()
 	private let thermalDot = CALayer()
@@ -237,22 +245,49 @@ private final class SystemMonitorTouchBarView: NSView {
 	}
 
 	func startMonitoring() {
-		guard timer == nil else {
-			poll()
-			return
+		isMonitoring = true
+		if litObserver == nil {
+			litObserver = NotificationCenter.default.addObserver(
+				forName: Self.litNotification,
+				object: nil,
+				queue: .main
+			) { [weak self] note in
+				guard let self = self else { return }
+				let lit = (note.userInfo?["isLit"] as? Bool) ?? true
+				guard self.isTouchBarLit != lit else { return }
+				self.isTouchBarLit = lit
+				if lit && self.isMonitoring {
+					self.scheduleTimerIfNeeded()
+					self.poll()
+				} else {
+					self.timer?.invalidate()
+					self.timer = nil
+				}
+			}
 		}
-		let created = Timer(timeInterval: 1.5, repeats: true) { [weak self] _ in
-			self?.poll()
-		}
-		created.tolerance = 0.25
-		RunLoop.main.add(created, forMode: .common)
-		timer = created
+		guard isTouchBarLit else { return }
+		scheduleTimerIfNeeded()
 		poll()
 	}
 
+	private func scheduleTimerIfNeeded() {
+		guard timer == nil else { return }
+		let created = Timer(timeInterval: 2.5, repeats: true) { [weak self] _ in
+			self?.poll()
+		}
+		created.tolerance = 0.6
+		RunLoop.main.add(created, forMode: .common)
+		timer = created
+	}
+
 	func stopMonitoring() {
+		isMonitoring = false
 		timer?.invalidate()
 		timer = nil
+		if let observer = litObserver {
+			NotificationCenter.default.removeObserver(observer)
+			litObserver = nil
+		}
 	}
 
 	private func setupUI() {
@@ -308,25 +343,38 @@ private final class SystemMonitorTouchBarView: NSView {
 	}
 
 	private func poll() {
-		let snap = sampler.sample()
+		let snap = sampler.sample(includeExtendedMetrics: showNetworkMode)
 		sparklineView.push(snap.cpuPercent)
 
-		let thermalColor: NSColor
-		switch snap.thermalState {
-		case .nominal: thermalColor = NSColor(srgbRed: 0.22, green: 0.86, blue: 0.54, alpha: 1.0)
-		case .fair: thermalColor = NSColor(srgbRed: 1.0, green: 0.80, blue: 0.22, alpha: 1.0)
-		case .serious: thermalColor = NSColor(srgbRed: 1.0, green: 0.52, blue: 0.16, alpha: 1.0)
-		case .critical: thermalColor = NSColor(srgbRed: 1.0, green: 0.24, blue: 0.28, alpha: 1.0)
-		@unknown default: thermalColor = .systemGreen
+		if lastThermalState != snap.thermalState {
+			lastThermalState = snap.thermalState
+			let thermalColor: NSColor
+			switch snap.thermalState {
+			case .nominal: thermalColor = NSColor(srgbRed: 0.22, green: 0.86, blue: 0.54, alpha: 1.0)
+			case .fair: thermalColor = NSColor(srgbRed: 1.0, green: 0.80, blue: 0.22, alpha: 1.0)
+			case .serious: thermalColor = NSColor(srgbRed: 1.0, green: 0.52, blue: 0.16, alpha: 1.0)
+			case .critical: thermalColor = NSColor(srgbRed: 1.0, green: 0.24, blue: 0.28, alpha: 1.0)
+			@unknown default: thermalColor = .systemGreen
+			}
+			thermalDot.backgroundColor = thermalColor.cgColor
 		}
-		thermalDot.backgroundColor = thermalColor.cgColor
 
+		let primary: String
+		let secondary: String
 		if showNetworkMode {
-			primaryLabel.stringValue = "↓\(formatRate(snap.downBytesPerSec)) ↑\(formatRate(snap.upBytesPerSec))"
-			secondaryLabel.stringValue = String(format: "SSD %.0fG", snap.freeDiskGB)
+			primary = "↓\(formatRate(snap.downBytesPerSec)) ↑\(formatRate(snap.upBytesPerSec))"
+			secondary = String(format: "SSD %.0fG", snap.freeDiskGB)
 		} else {
-			primaryLabel.stringValue = String(format: "CPU %2.0f%%", snap.cpuPercent)
-			secondaryLabel.stringValue = String(format: "RAM %.0f%%", snap.ramPercent)
+			primary = String(format: "CPU %2.0f%%", snap.cpuPercent)
+			secondary = String(format: "RAM %.0f%%", snap.ramPercent)
+		}
+		if lastPrimaryText != primary {
+			lastPrimaryText = primary
+			primaryLabel.stringValue = primary
+		}
+		if lastSecondaryText != secondary {
+			lastSecondaryText = secondary
+			secondaryLabel.stringValue = secondary
 		}
 	}
 

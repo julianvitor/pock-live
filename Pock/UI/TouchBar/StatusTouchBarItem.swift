@@ -170,6 +170,7 @@ private final class StatusView: NSStackView {
 	private var clockTimer: Timer?
 	private var systemTimer: Timer?
 	private var isRefreshing = false
+	private var isTouchBarLit = true
 
 	init() {
 		super.init(frame: .zero)
@@ -200,6 +201,7 @@ private final class StatusView: NSStackView {
 		clock.widthAnchor.constraint(lessThanOrEqualToConstant: 200).isActive = true
 		NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged(_:)), name: StatusSettings.didChange, object: nil)
 		NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged(_:)), name: .NSSystemTimeZoneDidChange, object: nil)
+		NotificationCenter.default.addObserver(self, selector: #selector(handleTouchBarLitChanged(_:)), name: TouchBarEdgeGlowController.touchBarLitDidChangeNotification, object: nil)
 	}
 
 	required init?(coder: NSCoder) { return nil }
@@ -223,6 +225,21 @@ private final class StatusView: NSStackView {
 		systemTimer = nil
 	}
 
+	@objc private func handleTouchBarLitChanged(_ notification: Notification) {
+		let lit = (notification.userInfo?["isLit"] as? Bool) ?? true
+		guard isTouchBarLit != lit else { return }
+		isTouchBarLit = lit
+		guard isRefreshing else { return }
+		if lit {
+			reloadSettings()
+		} else {
+			clockTimer?.invalidate()
+			systemTimer?.invalidate()
+			clockTimer = nil
+			systemTimer = nil
+		}
+	}
+
 	@objc private func settingsChanged(_ notification: Notification) {
 		if Thread.isMainThread { reloadSettings() }
 		else { DispatchQueue.main.async { [weak self] in self?.reloadSettings() } }
@@ -234,19 +251,23 @@ private final class StatusView: NSStackView {
 		isRefreshing = true
 		clock.isHidden = !StatusSettings.Display.clock.isEnabled
 		if !clock.isHidden {
-			clockFormatter = StatusSettings.dateFormatter(for: StatusSettings.dateFormat)
+			let format = StatusSettings.dateFormat
+			clockFormatter = StatusSettings.dateFormatter(for: format)
 			refreshClock()
-			clockTimer = makeTimer(interval: 1) { [weak self] in self?.refreshClock() }
+			if isTouchBarLit {
+				let showsSeconds = format.contains("s") || format.contains("S")
+				clockTimer = makeTimer(interval: showsSeconds ? 1 : 10) { [weak self] in self?.refreshClock() }
+			}
 		}
 		refreshSystemStatus()
-		if StatusSettings.Display.wifi.isEnabled || showsBattery {
-			systemTimer = makeTimer(interval: 10) { [weak self] in self?.refreshSystemStatus() }
+		if isTouchBarLit, StatusSettings.Display.wifi.isEnabled || showsBattery {
+			systemTimer = makeTimer(interval: 15) { [weak self] in self?.refreshSystemStatus() }
 		}
 	}
 
 	private func makeTimer(interval: TimeInterval, refresh: @escaping () -> Void) -> Timer {
 		let timer = Timer(timeInterval: interval, repeats: true) { _ in refresh() }
-		timer.tolerance = interval / 10
+		timer.tolerance = max(0.1, interval * 0.2)
 		RunLoop.main.add(timer, forMode: .common)
 		return timer
 	}

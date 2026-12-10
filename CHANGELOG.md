@@ -4,6 +4,18 @@ All notable changes to **pock-live** are documented here.
 
 `pock-live` is an unofficial fork under the [MIT License](LICENSE.md), derived from **Pock Community**, which comes from **Pock** (`pock.app`).
 
+## 0.10.1-21 (pock-live)
+
+- **System Monitor Panel (`SystemMonitorPanel`)**: Added live **GPU** utilization + VRAM usage (`IOAccelerator`), **Battery % & remaining time** (`IOKit.ps` charging / discharging estimate), and cached `CacheDelete` disk-space lookups (`30s` background refresh with `statfs` fallback) to eliminate main-thread stalls.
+- **Energy & CPU Optimizations**:
+  - Event-driven `TouchBarPowerMonitor` (removing constant `0.75s` polling when IOKit interest notifications are active) and automatic widget polling pause when the Touch Bar backlight turns off.
+  - Hidden idle/glow overlay views when faded out (`isHidden = true`).
+  - Adaptive timer scheduling and transaction deduplication in `TouchBarOnekoView` (`20 Hz` down to `0.60s` sleeping and single-shot idle waits).
+  - Reduced wakeups and cached UI updates across `StatusTouchBarItem`, `WeatherTouchBarItem`, `SystemMonitorWidget`, `EqualizerMusicWidget`, and `PomodoroWidget`.
+- **Git Branch Widget (`GitBranchWidget`)**:
+  - Removed `~/Documents` from automatic background workspace polling, prioritized active repositories by recent `.git/HEAD` and `.git/index` activity, and cached git queries to skip `/usr/bin/git` subprocesses when nothing changed.
+- **Pomodoro Continuity**: Wall-clock `PomodoroEngine` persistence in `UserDefaults` and wake-tap swallowing in `TouchBarIdleEffectView` so timers never reset when idle glow activates or Touch Bar views rebuild.
+
 ## 0.10.1-20 (pock-live)
 
 - **Fork Identity & Privacy**: Rebranded app display name and documentation to **pock-live** while preserving MIT License attribution, bundle identifier compatibility, and zero telemetry/analytics.

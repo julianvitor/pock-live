@@ -384,6 +384,7 @@ internal final class TouchBarIdleEffectView: NSView {
 		}
 		isIdleActive = active
 		if active {
+			isHidden = false
 			startFlowAnimationIfNeeded()
 		}
 
@@ -395,6 +396,7 @@ internal final class TouchBarIdleEffectView: NSView {
 			CATransaction.setCompletionBlock { [weak self] in
 				guard let self = self, !self.isIdleActive else { return }
 				self.stopFlowAnimation()
+				self.isHidden = true
 			}
 			backdropLayer.opacity = targetOpacity
 			CATransaction.commit()
@@ -405,6 +407,7 @@ internal final class TouchBarIdleEffectView: NSView {
 			CATransaction.commit()
 			if !active {
 				stopFlowAnimation()
+				isHidden = true
 			}
 		}
 	}

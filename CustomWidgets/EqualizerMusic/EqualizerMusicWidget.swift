@@ -48,6 +48,10 @@ private enum MediaRemoteBridge {
 		return unsafeBitCast(sym, to: SendCommandFn.self)
 	}()
 
+	private static var cachedArtworkData: Data?
+	private static var cachedArtworkImage: NSImage?
+	private static let artworkLock = NSLock()
+
 	static func fetchNowPlaying(completion: @escaping (NowPlayingTrack?) -> Void) {
 		guard let getInfo = getNowPlayingInfoFn else {
 			completion(nil)
@@ -59,7 +63,16 @@ private enum MediaRemoteBridge {
 			let playbackRate = (info["kMRMediaRemoteNowPlayingInfoPlaybackRate"] as? NSNumber)?.doubleValue
 			var artworkImage: NSImage?
 			if let artData = info["kMRMediaRemoteNowPlayingInfoArtworkData"] as? Data {
-				artworkImage = NSImage(data: artData)
+				artworkLock.lock()
+				if cachedArtworkData == artData, let existing = cachedArtworkImage {
+					artworkImage = existing
+				} else {
+					let decoded = NSImage(data: artData)
+					cachedArtworkData = artData
+					cachedArtworkImage = decoded
+					artworkImage = decoded
+				}
+				artworkLock.unlock()
 			}
 
 			let finish: (Bool) -> Void = { playing in
@@ -187,10 +200,10 @@ private final class EqualizerBarsView: NSView {
 		isAnimating = playing
 		if playing {
 			guard animTimer == nil else { return }
-			let timer = Timer(timeInterval: 0.08, repeats: true) { [weak self] _ in
+			let timer = Timer(timeInterval: 0.125, repeats: true) { [weak self] _ in
 				self?.tick()
 			}
-			timer.tolerance = 0.015
+			timer.tolerance = 0.025
 			RunLoop.main.add(timer, forMode: .common)
 			animTimer = timer
 		} else {
@@ -230,7 +243,7 @@ private final class EqualizerBarsView: NSView {
 		let baseY: CGFloat = 4
 
 		CATransaction.begin()
-		CATransaction.setAnimationDuration(animated ? 0.08 : 0.0)
+		CATransaction.setAnimationDuration(animated ? 0.125 : 0.0)
 		CATransaction.setDisableActions(!animated)
 		for idx in 0..<barLayers.count {
 			let heightFraction: CGFloat
@@ -254,8 +267,16 @@ private final class EqualizerBarsView: NSView {
 }
 
 private final class EqualizerMusicTouchBarView: NSView {
+	private static let litNotification = Notification.Name("io.github.pock-live.touchBarLitDidChange")
+
 	private var track: NowPlayingTrack?
 	private var pollTimer: Timer?
+	private var litObserver: NSObjectProtocol?
+	private var mediaObservers: [NSObjectProtocol] = []
+	private var isMonitoring = false
+	private var isTouchBarLit = true
+	private var lastUIKey: String = ""
+	private var lastArtworkRef: NSImage?
 
 	private let bgLayer = CALayer()
 	private let prevButton = NSButton()
@@ -293,22 +314,64 @@ private final class EqualizerMusicTouchBarView: NSView {
 	}
 
 	func startMonitoring() {
-		guard pollTimer == nil else {
-			pollNowPlaying()
-			return
+		isMonitoring = true
+		if litObserver == nil {
+			litObserver = NotificationCenter.default.addObserver(
+				forName: Self.litNotification,
+				object: nil,
+				queue: .main
+			) { [weak self] note in
+				guard let self = self else { return }
+				let lit = (note.userInfo?["isLit"] as? Bool) ?? true
+				guard self.isTouchBarLit != lit else { return }
+				self.isTouchBarLit = lit
+				if lit && self.isMonitoring {
+					self.schedulePollTimerIfNeeded()
+					self.pollNowPlaying()
+				} else {
+					self.pollTimer?.invalidate()
+					self.pollTimer = nil
+					self.equalizerView.setPlaying(false)
+				}
+			}
 		}
-		let timer = Timer(timeInterval: 1.5, repeats: true) { [weak self] _ in
-			self?.pollNowPlaying()
+		if mediaObservers.isEmpty {
+			let dnc = DistributedNotificationCenter.default()
+			for name in [NSNotification.Name("com.apple.Music.playerInfo"), NSNotification.Name("com.spotify.client.PlaybackStateChanged")] {
+				let obs = dnc.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+					guard let self = self, self.isMonitoring, self.isTouchBarLit else { return }
+					self.pollNowPlaying()
+				}
+				mediaObservers.append(obs)
+			}
 		}
-		timer.tolerance = 0.3
-		RunLoop.main.add(timer, forMode: .common)
-		pollTimer = timer
+		guard isTouchBarLit else { return }
+		schedulePollTimerIfNeeded()
 		pollNowPlaying()
 	}
 
+	private func schedulePollTimerIfNeeded() {
+		guard pollTimer == nil else { return }
+		let timer = Timer(timeInterval: 2.5, repeats: true) { [weak self] _ in
+			self?.pollNowPlaying()
+		}
+		timer.tolerance = 0.75
+		RunLoop.main.add(timer, forMode: .common)
+		pollTimer = timer
+	}
+
 	func stopMonitoring() {
+		isMonitoring = false
 		pollTimer?.invalidate()
 		pollTimer = nil
+		if let observer = litObserver {
+			NotificationCenter.default.removeObserver(observer)
+			litObserver = nil
+		}
+		for obs in mediaObservers {
+			DistributedNotificationCenter.default().removeObserver(obs)
+		}
+		mediaObservers.removeAll()
 		equalizerView.setPlaying(false)
 	}
 
@@ -424,7 +487,12 @@ private final class EqualizerMusicTouchBarView: NSView {
 	}
 
 	private func updateUI() {
+		let active = isTouchBarLit && isMonitoring
 		guard let track = track else {
+			let key = "empty|\(active)"
+			guard lastUIKey != key else { return }
+			lastUIKey = key
+			lastArtworkRef = nil
 			titleLabel.stringValue = "YouTube / Mídia"
 			subtitleLabel.stringValue = "Toque para ⏯"
 			if #available(macOS 11.0, *) {
@@ -436,6 +504,13 @@ private final class EqualizerMusicTouchBarView: NSView {
 			return
 		}
 
+		let effectivePlaying = track.isPlaying && active
+		let key = "\(track.title)|\(track.artist)|\(effectivePlaying)|\(track.artwork != nil)"
+		let artworkChanged = track.artwork !== lastArtworkRef
+		guard lastUIKey != key || artworkChanged else { return }
+		lastUIKey = key
+		lastArtworkRef = track.artwork
+
 		titleLabel.stringValue = track.title
 		subtitleLabel.stringValue = track.artist.isEmpty ? (track.isPlaying ? "Tocando agora" : "Pausado") : track.artist
 		if let art = track.artwork {
@@ -445,7 +520,7 @@ private final class EqualizerMusicTouchBarView: NSView {
 			artworkView.image = NSImage(systemSymbolName: "music.note", accessibilityDescription: "Música")
 			artworkView.contentTintColor = NSColor(srgbRed: 1.0, green: 0.28, blue: 0.42, alpha: 1.0)
 		}
-		equalizerView.setPlaying(track.isPlaying)
+		equalizerView.setPlaying(effectivePlaying)
 		bgLayer.borderColor = (track.isPlaying
 			? NSColor(srgbRed: 0.20, green: 0.86, blue: 0.62, alpha: 0.60)
 			: NSColor.white.withAlphaComponent(0.14)).cgColor
