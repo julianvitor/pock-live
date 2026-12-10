@@ -19,11 +19,25 @@ private struct GitRepoState {
 
 private final class GitBranchTouchBarView: NSView {
 	private static let workspaceRoots: [String] = ["Dev", "Projects", "Code", "Developer"]
+	private static let litNotification = Notification.Name("io.github.pock-live.touchBarLitDidChange")
+
+	private struct CachedQuery {
+		let repoPath: String
+		let activityDate: Date?
+		let headRaw: String
+		let state: GitRepoState
+		let lastDirtyCheckUptime: TimeInterval
+	}
+	private static let cacheLock = NSLock()
+	private static var cachedQuery: CachedQuery?
 
 	private var state: GitRepoState?
 	private var lastKnownRepoPath: String?
 	private var refreshTimer: Timer?
 	private var workspaceObserver: NSObjectProtocol?
+	private var litObserver: NSObjectProtocol?
+	private var isMonitoring = false
+	private var isTouchBarLit = true
 	private var copiedResetWorkItem: DispatchWorkItem?
 	private var branchesHideWorkItem: DispatchWorkItem?
 	private var isShowingCopiedFeedback = false
@@ -57,6 +71,13 @@ private final class GitBranchTouchBarView: NSView {
 		stopMonitoring()
 	}
 
+	override func viewDidMoveToWindow() {
+		super.viewDidMoveToWindow()
+		if window != nil {
+			startMonitoring()
+		}
+	}
+
 	override func layout() {
 		super.layout()
 		bgLayer.frame = bounds.insetBy(dx: 1, dy: 2)
@@ -64,32 +85,62 @@ private final class GitBranchTouchBarView: NSView {
 	}
 
 	func startMonitoring() {
-		guard refreshTimer == nil else {
-			refreshNow()
-			return
+		isMonitoring = true
+		if workspaceObserver == nil {
+			workspaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
+				forName: NSWorkspace.didActivateApplicationNotification,
+				object: nil,
+				queue: .main
+			) { [weak self] _ in
+				guard let self = self, self.isMonitoring, self.isTouchBarLit else { return }
+				self.refreshNow()
+			}
 		}
-		workspaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
-			forName: NSWorkspace.didActivateApplicationNotification,
-			object: nil,
-			queue: .main
-		) { [weak self] _ in
-			self?.refreshNow()
+		if litObserver == nil {
+			litObserver = NotificationCenter.default.addObserver(
+				forName: Self.litNotification,
+				object: nil,
+				queue: .main
+			) { [weak self] note in
+				guard let self = self else { return }
+				let lit = (note.userInfo?["isLit"] as? Bool) ?? true
+				guard self.isTouchBarLit != lit else { return }
+				self.isTouchBarLit = lit
+				if lit && self.isMonitoring {
+					self.scheduleRefreshTimerIfNeeded()
+					self.refreshNow()
+				} else {
+					self.refreshTimer?.invalidate()
+					self.refreshTimer = nil
+				}
+			}
 		}
-		let timer = Timer(timeInterval: 3.0, repeats: true) { [weak self] _ in
-			self?.refreshNow()
-		}
-		timer.tolerance = 0.5
-		RunLoop.main.add(timer, forMode: .common)
-		refreshTimer = timer
+		guard isTouchBarLit else { return }
+		scheduleRefreshTimerIfNeeded()
 		refreshNow()
 	}
 
+	private func scheduleRefreshTimerIfNeeded() {
+		guard refreshTimer == nil else { return }
+		let timer = Timer(timeInterval: 4.0, repeats: true) { [weak self] _ in
+			self?.refreshNow()
+		}
+		timer.tolerance = 1.2
+		RunLoop.main.add(timer, forMode: .common)
+		refreshTimer = timer
+	}
+
 	func stopMonitoring() {
+		isMonitoring = false
 		refreshTimer?.invalidate()
 		refreshTimer = nil
 		if let observer = workspaceObserver {
 			NSWorkspace.shared.notificationCenter.removeObserver(observer)
 			workspaceObserver = nil
+		}
+		if let observer = litObserver {
+			NotificationCenter.default.removeObserver(observer)
+			litObserver = nil
 		}
 		copiedResetWorkItem?.cancel()
 		copiedResetWorkItem = nil
@@ -339,12 +390,19 @@ private final class GitBranchTouchBarView: NSView {
 		   let gitState = queryGit(at: activeRepo) {
 			return gitState
 		}
+		let mostRecent = findMostRecentWorkspaceRepo()
 		if let fallbackRepoPath = fallbackRepoPath,
+		   let fallbackDate = repoActivityDate(at: fallbackRepoPath),
+		   mostRecent?.date == nil || fallbackDate >= mostRecent!.date,
 		   let gitState = queryGit(at: fallbackRepoPath) {
 			return gitState
 		}
-		if let recent = findMostRecentWorkspaceRepo(),
+		if let recent = mostRecent?.path,
 		   let gitState = queryGit(at: recent) {
+			return gitState
+		}
+		if let fallbackRepoPath = fallbackRepoPath,
+		   let gitState = queryGit(at: fallbackRepoPath) {
 			return gitState
 		}
 		return nil
@@ -447,28 +505,93 @@ private final class GitBranchTouchBarView: NSView {
 				}
 			}
 		}
-		return found
+		return found.sorted { lhs, rhs in
+			let lDate = repoActivityDate(at: lhs) ?? .distantPast
+			let rDate = repoActivityDate(at: rhs) ?? .distantPast
+			return lDate > rDate
+		}
 	}
 
-	private static func findMostRecentWorkspaceRepo() -> String? {
+	private static func repoActivityDate(at repoPath: String) -> Date? {
 		let fm = FileManager.default
+		let gitDir = URL(fileURLWithPath: repoPath).appendingPathComponent(".git")
+		let candidates = [
+			gitDir.appendingPathComponent("HEAD"),
+			gitDir.appendingPathComponent("index")
+		]
+		var latest: Date?
+		for url in candidates {
+			guard let attrs = try? fm.attributesOfItem(atPath: url.path),
+				  let modDate = attrs[.modificationDate] as? Date else {
+				continue
+			}
+			if latest == nil || modDate > latest! {
+				latest = modDate
+			}
+		}
+		return latest
+	}
+
+	private static func findMostRecentWorkspaceRepo() -> (path: String, date: Date)? {
 		var best: (path: String, date: Date)?
 		for repo in discoverWorkspaceRepos() {
-			let headURL = URL(fileURLWithPath: repo).appendingPathComponent(".git/HEAD")
-			guard let attrs = try? fm.attributesOfItem(atPath: headURL.path),
-				  let modDate = attrs[.modificationDate] as? Date else {
+			guard let modDate = repoActivityDate(at: repo) else {
 				continue
 			}
 			if best == nil || modDate > best!.date {
 				best = (repo, modDate)
 			}
 		}
-		return best?.path
+		return best
 	}
 
 	private static func queryGit(at repoPath: String) -> GitRepoState? {
-		guard let branch = runGit(args: ["-C", repoPath, "rev-parse", "--abbrev-ref", "HEAD"])?.trimmingCharacters(in: .whitespacesAndNewlines),
-			  !branch.isEmpty else {
+		let gitDir = URL(fileURLWithPath: repoPath).appendingPathComponent(".git")
+		let headRaw = (try? String(contentsOf: gitDir.appendingPathComponent("HEAD"), encoding: .utf8))?
+			.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+		let activity = repoActivityDate(at: repoPath)
+		let now = ProcessInfo.processInfo.systemUptime
+
+		cacheLock.lock()
+		let cached = cachedQuery
+		cacheLock.unlock()
+
+		if let cached = cached,
+		   cached.repoPath == repoPath,
+		   cached.headRaw == headRaw,
+		   cached.activityDate == activity {
+			// Skip all git subprocesses if no .git change happened and dirty status was checked recently.
+			if now - cached.lastDirtyCheckUptime < 15.0 {
+				return cached.state
+			}
+			let status = runGit(args: ["-C", repoPath, "status", "--porcelain", "--untracked-files=no"]) ?? ""
+			let isDirty = !status.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+			let updated = GitRepoState(
+				repoName: cached.state.repoName,
+				repoPath: repoPath,
+				branch: cached.state.branch,
+				isDirty: isDirty,
+				recentBranches: cached.state.recentBranches
+			)
+			cacheLock.lock()
+			cachedQuery = CachedQuery(
+				repoPath: repoPath,
+				activityDate: activity,
+				headRaw: headRaw,
+				state: updated,
+				lastDirtyCheckUptime: now
+			)
+			cacheLock.unlock()
+			return updated
+		}
+
+		let parsedBranch: String?
+		if headRaw.hasPrefix("ref: refs/heads/") {
+			parsedBranch = String(headRaw.dropFirst("ref: refs/heads/".count))
+		} else {
+			parsedBranch = runGit(args: ["-C", repoPath, "rev-parse", "--abbrev-ref", "HEAD"])?.trimmingCharacters(in: .whitespacesAndNewlines)
+		}
+		guard let branch = parsedBranch, !branch.isEmpty else {
 			return nil
 		}
 		let status = runGit(args: ["-C", repoPath, "status", "--porcelain", "--untracked-files=no"]) ?? ""
@@ -486,7 +609,17 @@ private final class GitBranchTouchBarView: NSView {
 			if branches.count >= 3 { break }
 		}
 		let repoName = URL(fileURLWithPath: repoPath).lastPathComponent
-		return GitRepoState(repoName: repoName, repoPath: repoPath, branch: branch, isDirty: isDirty, recentBranches: branches)
+		let fresh = GitRepoState(repoName: repoName, repoPath: repoPath, branch: branch, isDirty: isDirty, recentBranches: branches)
+		cacheLock.lock()
+		cachedQuery = CachedQuery(
+			repoPath: repoPath,
+			activityDate: activity,
+			headRaw: headRaw,
+			state: fresh,
+			lastDirtyCheckUptime: now
+		)
+		cacheLock.unlock()
+		return fresh
 	}
 
 	private static func runGit(args: [String]) -> String? {

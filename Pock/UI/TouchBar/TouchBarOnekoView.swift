@@ -214,9 +214,11 @@ internal final class TouchBarOnekoView: NSView {
 	}
 
 	private static let catSize = CGSize(width: 10, height: 10)
-	private static let tickInterval: TimeInterval = 0.05
-	private static let chaseSpeed: CGFloat = 5.5
-	private static let wanderSpeed: CGFloat = 2.6
+	private static let moveTickInterval: TimeInterval = 0.08
+	private static let scratchTickInterval: TimeInterval = 0.16
+	private static let sleepTickInterval: TimeInterval = 0.60
+	private static let chaseSpeed: CGFloat = 8.5
+	private static let wanderSpeed: CGFloat = 4.2
 	private static let arrivalThreshold: CGFloat = 2.0
 
 	private let spriteLayer = CALayer()
@@ -231,10 +233,12 @@ internal final class TouchBarOnekoView: NSView {
 	private var facingRight = true
 
 	private var frameCount = 0
-	private var idleTicks = 0
+	private var idleStartedAt: TimeInterval = 0
 	private var alertTicksRemaining = 0
 	private var scratchTicksRemaining = 0
-	private var nextAutonomousMoveTick = 70
+	private var nextAutonomousDelay: TimeInterval = 3.5
+	private var lastRenderedKind: OnekoFrameKind?
+	private var lastRenderedPosition: CGPoint = .zero
 
 	override init(frame frameRect: NSRect) {
 		super.init(frame: frameRect)
@@ -293,15 +297,16 @@ internal final class TouchBarOnekoView: NSView {
 		let distance = abs(clampedTarget.x - catCenter.x)
 		guard distance > Self.arrivalThreshold else { return }
 
-		idleTicks = 0
+		idleStartedAt = 0
 		scratchTicksRemaining = 0
 		if behaviorState == .sleeping || behaviorState == .idle || behaviorState == .scratching {
 			behaviorState = .alert
-			alertTicksRemaining = 4
+			alertTicksRemaining = 3
 		} else {
 			behaviorState = .moving
 		}
 		renderCurrentFrame(disableActions: true)
+		scheduleNextStep()
 	}
 
 	private func setupLayer() {
@@ -344,13 +349,9 @@ internal final class TouchBarOnekoView: NSView {
 	private func syncTimerState() {
 		let shouldRun = superview != nil && !isPaused
 		if shouldRun {
-			guard updateTimer == nil else { return }
-			let timer = Timer(timeInterval: Self.tickInterval, repeats: true) { [weak self] _ in
-				self?.stepAnimation()
+			if updateTimer == nil {
+				scheduleNextStep()
 			}
-			timer.tolerance = 0.015
-			RunLoop.main.add(timer, forMode: .common)
-			updateTimer = timer
 		} else {
 			stopAnimation()
 		}
@@ -361,7 +362,35 @@ internal final class TouchBarOnekoView: NSView {
 		updateTimer = nil
 	}
 
+	private func scheduleNextStep() {
+		stopAnimation()
+		guard superview != nil && !isPaused else { return }
+		let interval: TimeInterval
+		let tolerance: TimeInterval
+		switch behaviorState {
+		case .alert, .moving:
+			interval = Self.moveTickInterval
+			tolerance = 0.015
+		case .scratching:
+			interval = Self.scratchTickInterval
+			tolerance = 0.03
+		case .sleeping:
+			interval = Self.sleepTickInterval
+			tolerance = 0.15
+		case .idle:
+			interval = nextAutonomousDelay
+			tolerance = min(0.8, nextAutonomousDelay * 0.2)
+		}
+		let timer = Timer(timeInterval: interval, repeats: false) { [weak self] _ in
+			self?.stepAnimation()
+		}
+		timer.tolerance = tolerance
+		RunLoop.main.add(timer, forMode: .common)
+		updateTimer = timer
+	}
+
 	private func stepAnimation() {
+		updateTimer = nil
 		guard bounds.width > Self.catSize.width else { return }
 		initializePositionIfNeeded()
 		frameCount += 1
@@ -377,34 +406,40 @@ internal final class TouchBarOnekoView: NSView {
 		case .scratching:
 			scratchTicksRemaining -= 1
 			if scratchTicksRemaining <= 0 {
-				behaviorState = .idle
-				idleTicks = 0
-				nextAutonomousMoveTick = Int.random(in: 50...110)
+				enterIdleState()
 			}
 		case .sleeping:
-			idleTicks += 1
+			break
 		case .idle:
 			stepIdleBehavior()
 		}
 
 		renderCurrentFrame(disableActions: true)
+		scheduleNextStep()
+	}
+
+	private func enterIdleState() {
+		behaviorState = .idle
+		if idleStartedAt == 0 {
+			idleStartedAt = ProcessInfo.processInfo.systemUptime
+		}
+		nextAutonomousDelay = TimeInterval.random(in: 2.5...5.5)
 	}
 
 	private func stepIdleBehavior() {
-		idleTicks += 1
-		if idleTicks >= nextAutonomousMoveTick {
-			let roll = Int.random(in: 0..<10)
-			if roll < 3 {
-				behaviorState = .scratching
-				scratchTicksRemaining = Int.random(in: 14...24)
-				return
-			}
-			if roll == 9 && idleTicks > 90 {
-				behaviorState = .sleeping
-				return
-			}
-			pickAutonomousDestination()
+		let idleElapsed = ProcessInfo.processInfo.systemUptime - idleStartedAt
+		let roll = Int.random(in: 0..<10)
+		if roll < 3 {
+			behaviorState = .scratching
+			scratchTicksRemaining = Int.random(in: 6...10)
+			return
 		}
+		if roll == 9 && idleElapsed > 6.0 {
+			behaviorState = .sleeping
+			return
+		}
+		idleStartedAt = 0
+		pickAutonomousDestination()
 	}
 
 	private func pickAutonomousDestination() {
@@ -433,9 +468,8 @@ internal final class TouchBarOnekoView: NSView {
 			let settledX = resolveRestingX(near: targetCenter.x)
 			catCenter = clampedCenter(CGPoint(x: abs(settledX - catCenter.x) <= 10 ? settledX : targetCenter.x, y: bottomEdgeCenterY))
 			isChasingTouch = false
-			behaviorState = .idle
-			idleTicks = 0
-			nextAutonomousMoveTick = Int.random(in: 45...100)
+			idleStartedAt = ProcessInfo.processInfo.systemUptime
+			enterIdleState()
 			return
 		}
 
@@ -488,15 +522,23 @@ internal final class TouchBarOnekoView: NSView {
 				kind = phase == 0 ? .walkLeft1 : .walkLeft2
 			}
 		case .scratching:
-			kind = ((frameCount / 3) % 2 == 0) ? .scratch1 : .scratch2
+			kind = (frameCount % 2 == 0) ? .scratch1 : .scratch2
 		case .sleeping:
-			kind = ((frameCount / 10) % 2 == 0) ? .sleep1 : .sleep2
+			kind = (frameCount % 2 == 0) ? .sleep1 : .sleep2
 		}
+
+		let positionChanged = abs(lastRenderedPosition.x - catCenter.x) > 0.1 || abs(lastRenderedPosition.y - catCenter.y) > 0.1
+		let kindChanged = lastRenderedKind != kind
+		guard positionChanged || kindChanged else { return }
+		lastRenderedKind = kind
+		lastRenderedPosition = catCenter
 
 		CATransaction.begin()
 		CATransaction.setDisableActions(disableActions)
-		spriteLayer.position = catCenter
-		if let image = OnekoSpriteAtlas.image(for: kind) {
+		if positionChanged {
+			spriteLayer.position = catCenter
+		}
+		if kindChanged, let image = OnekoSpriteAtlas.image(for: kind) {
 			spriteLayer.contents = image
 		}
 		CATransaction.commit()

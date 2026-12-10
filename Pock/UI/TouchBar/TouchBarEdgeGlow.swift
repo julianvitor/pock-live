@@ -127,12 +127,15 @@ internal final class TouchBarPowerMonitor {
 			}
 		}
 
-		let timer = Timer(timeInterval: 0.75, repeats: true) { [weak self] _ in
-			self?.handleHardwareBacklightUpdate()
+		if interestNotification == IO_OBJECT_NULL {
+			// Fallback poll only when kernel interest notification could not be registered.
+			let timer = Timer(timeInterval: 6.0, repeats: true) { [weak self] _ in
+				self?.handleHardwareBacklightUpdate()
+			}
+			timer.tolerance = 2.0
+			reconcileTimer = timer
+			RunLoop.main.add(timer, forMode: .common)
 		}
-		timer.tolerance = 0.25
-		reconcileTimer = timer
-		RunLoop.main.add(timer, forMode: .common)
 	}
 
 	private func tearDownHardwareBacklightMonitor() {
@@ -334,8 +337,11 @@ internal final class TouchBarEdgeGlowView: NSView {
 
 	func setLit(_ lit: Bool, animated: Bool) {
 		isLit = lit
-		if lit && style == .rainbow {
-			startRainbowAnimationIfNeeded()
+		if lit {
+			isHidden = false
+			if style == .rainbow {
+				startRainbowAnimationIfNeeded()
+			}
 		}
 
 		let targetOpacity: Float = lit ? 1.0 : 0.0
@@ -346,6 +352,7 @@ internal final class TouchBarEdgeGlowView: NSView {
 			CATransaction.setCompletionBlock { [weak self] in
 				guard let self = self, !self.isLit else { return }
 				self.stopRainbowAnimation()
+				self.isHidden = true
 			}
 			glowContainerLayer.opacity = targetOpacity
 			CATransaction.commit()
@@ -356,6 +363,7 @@ internal final class TouchBarEdgeGlowView: NSView {
 			CATransaction.commit()
 			if !lit {
 				stopRainbowAnimation()
+				isHidden = true
 			}
 		}
 	}
@@ -647,7 +655,10 @@ internal final class TouchBarEdgeGlowController {
 		syncOverlayAppearances()
 	}
 
+	static let touchBarLitDidChangeNotification = Notification.Name("io.github.pock-live.touchBarLitDidChange")
+
 	private func handleLitStateChange(_ isLit: Bool) {
+		NotificationCenter.default.post(name: Self.touchBarLitDidChangeNotification, object: nil, userInfo: ["isLit": isLit])
 		guard isAttached, isAnyFeatureEnabled else { return }
 		if isLit {
 			notificationMonitor.refreshAttachmentIfNeeded()
