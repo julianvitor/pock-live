@@ -1,12 +1,10 @@
-# pock-live 0.10.1-21
+# pock-live 0.10.1-22
 
 `pock-live` is an unofficial macOS Touch Bar fork under the [MIT License](LICENSE.md), derived from **Pock Community** and the original **Pock** (`pock.app`).
 
 ## Highlights
 
-- **Expanded System Monitor (`GPU` + `Battery`)**: Added **GPU** utilization/VRAM (`IOAccelerator`) and **Battery % + remaining time** (`IOKit.ps`) to `SystemMonitorPanel`, plus `30s` background disk-space caching.
-- **Lower CPU & Battery Usage**: Event-driven Touch Bar power monitoring, automatic pause of widget timers when the Touch Bar backlight dims, adaptive `TouchBarOnekoView` scheduling, hidden faded overlays, and `.git` mtime/HEAD caching in `GitBranchWidget` (zero idle `/usr/bin/git` spawns).
-- **Pomodoro & Git Fixes**: Wall-clock `PomodoroEngine` persistence across idle glow/Touch Bar rebuilds, active-repo tracking via `.git/HEAD` and `.git/index`, and removed `~/Documents` background polling.
+- **Charging Power & Voltage (`SystemMonitorPanel`)**: Displays negotiated USB-C/MagSafe charger wattage (`W`) and voltage (`V`) alongside live battery charge wattage (`+W`) and pack voltage (`V`) via `IOPSCopyExternalPowerAdapterDetails` and `AppleSmartBattery`.
 
 ## Installation
 

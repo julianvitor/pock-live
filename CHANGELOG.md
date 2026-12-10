@@ -4,6 +4,10 @@ All notable changes to **pock-live** are documented here.
 
 `pock-live` is an unofficial fork under the [MIT License](LICENSE.md), derived from **Pock Community**, which comes from **Pock** (`pock.app`).
 
+## 0.10.1-22 (pock-live)
+
+- **System Monitor Charging Telemetry (`SystemMonitorPanel`)**: Added negotiated charger power (`W`), PD voltage (`V`), and live battery pack charge/discharge power (`W`) and voltage (`V`) via `IOPSCopyExternalPowerAdapterDetails()` and `AppleSmartBattery`.
+
 ## 0.10.1-21 (pock-live)
 
 - **System Monitor Panel (`SystemMonitorPanel`)**: Added live **GPU** utilization + VRAM usage (`IOAccelerator`), **Battery % & remaining time** (`IOKit.ps` charging / discharging estimate), and cached `CacheDelete` disk-space lookups (`30s` background refresh with `statfs` fallback) to eliminate main-thread stalls.
